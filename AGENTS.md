@@ -5,6 +5,8 @@
 ```
 skills/<name>/SKILL.md          필수. 1000단어 제한 (예외는 아래)
 skills/<name>/references/*.md   본문에서 넘치는 내용. 필요할 때만 로드한다
+skills/<name>/scripts/          절차가 실행하는 스크립트. 본문에서 경로로 가리킨다
+skills/<name>/tests/            scripts/의 테스트
 ```
 
 `SKILL.md`가 1000단어를 넘으면 줄이고, 넘치는 부분은 `references/`로 옮긴다. 원칙과 판단 기준은 본문에 두고, 긴 예시·템플릿·체크리스트는 참조 파일에 둔다. 복잡한 절차 자체는 문제가 아니다. 복잡한 절차가 **매번** 로드되는 것이 문제다.
