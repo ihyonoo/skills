@@ -8,7 +8,7 @@
 ./scripts/link.sh
 ```
 
-스킬과 전역 지침을 Claude Code·Codex 양쪽에 링크한다. 원본이 없어진 이 레포의 링크는 함께 정리한다. `--check`를 붙이면 아무것도 바꾸지 않고 현재 상태만 검증한다.
+스킬과 전역 지침을 Claude Code·Codex·Antigravity에 링크한다. 원본이 없어진 이 레포의 링크는 함께 정리한다. `--check`를 붙이면 아무것도 바꾸지 않고 현재 상태만 검증한다.
 
 ```bash
 ./scripts/check-skills.sh
@@ -16,12 +16,12 @@
 
 스킬이 [작성 규약](./AGENTS.md)을 지키는지 검사한다. frontmatter 필드, 본문 단어 수, `@` 임포트, 참조 파일 존재 여부, README 등재를 본다. 스킬을 추가하거나 고친 뒤 돌린다.
 
-| 원본 | Claude Code | Codex |
-|---|---|---|
-| `skills/<name>/` | `~/.claude/skills/<name>` | `~/.codex/skills/<name>` |
-| `global-instructions.md` | `~/.claude/CLAUDE.md` | `~/.codex/AGENTS.md` |
+| 원본 | Claude Code | Codex | Antigravity |
+|---|---|---|---|
+| `skills/<name>/` | `~/.claude/skills/<name>` | `~/.codex/skills/<name>` | `~/.gemini/config/skills/<name>` |
+| `global-instructions.md` | `~/.claude/CLAUDE.md` | `~/.codex/AGENTS.md` | `~/.gemini/AGENTS.md` |
 
-스킬 본문과 전역 지침 모두 하네스 중립으로 쓰므로 한 파일을 두 에이전트가 공유한다.
+스킬 본문과 전역 지침 모두 하네스 중립으로 쓰므로 한 파일을 세 에이전트가 공유한다.
 
 ## 스킬
 
