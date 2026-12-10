@@ -63,7 +63,7 @@ skills/<name>/tests/            scripts/의 테스트
 
 ## 하네스 중립성
 
-이 저장소의 스킬은 Claude Code(`~/.claude/skills`)와 Codex(`~/.codex/skills`)가 **같은 파일로 공유**한다. 둘 다 frontmatter에서 `name`과 `description`만 읽으므로 형식이 호환된다.
+이 저장소의 스킬은 Claude Code(`~/.claude/skills`), Codex(`~/.codex/skills`), Antigravity(`~/.gemini/config/skills`)가 **같은 파일로 공유**한다. 셋 다 frontmatter에서 `name`과 `description`만 읽으므로 형식이 호환된다.
 
 본문에 하네스 전용 내용을 쓰지 마라.
 
@@ -78,7 +78,7 @@ skills/<name>/tests/            scripts/의 테스트
 
 ## 전역 지침
 
-`global-instructions.md`가 원본이고, `~/.claude/CLAUDE.md`와 `~/.codex/AGENTS.md`는 이 파일로 향하는 심볼릭 링크다. **항상 원본을 수정하라.**
+`global-instructions.md`가 원본이고, `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.gemini/AGENTS.md`는 이 파일로 향하는 심볼릭 링크다. **항상 원본을 수정하라.**
 
 본문에 특정 에이전트 이름을 쓰지 마라 — `Claude는 대신 머지하지 않는다` (X) → `에이전트는 대신 머지하지 않는다` (O).
 

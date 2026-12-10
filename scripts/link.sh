@@ -9,10 +9,10 @@ CHECK_ONLY=0
 [ "${1:-}" = "--check" ] && CHECK_ONLY=1
 
 # 하네스 스킬 디렉터리
-SKILL_DESTS=("$HOME/.claude/skills" "$HOME/.codex/skills")
+SKILL_DESTS=("$HOME/.claude/skills" "$HOME/.codex/skills" "$HOME/.gemini/config/skills")
 # 전역 지침: "링크 경로" 형식. 하네스마다 파일명이 다르다
 GUIDE_SRC="$REPO/global-instructions.md"
-GUIDE_DESTS=("$HOME/.claude/CLAUDE.md" "$HOME/.codex/AGENTS.md")
+GUIDE_DESTS=("$HOME/.claude/CLAUDE.md" "$HOME/.codex/AGENTS.md" "$HOME/.gemini/AGENTS.md")
 
 fail=0
 

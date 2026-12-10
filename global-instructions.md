@@ -1,6 +1,6 @@
 <!--
 전역 에이전트 지침의 원본.
-~/.claude/CLAUDE.md와 ~/.codex/AGENTS.md가 이 파일로 심볼릭 링크된다.
+~/.claude/CLAUDE.md, ~/.codex/AGENTS.md, ~/.gemini/AGENTS.md가 이 파일로 심볼릭 링크된다.
 항상 이 파일을 수정하라. 링크 재생성과 확인은 scripts/link.sh를 쓴다.
 -->
 
