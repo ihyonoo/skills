@@ -1,6 +1,6 @@
-# claude-skills
+# skills
 
-개인용 Claude Code 스킬 세트.
+Claude Code·Codex·Antigravity가 같은 파일로 함께 쓰는 개인용 에이전트 스킬 세트.
 
 ## 설치
 
@@ -30,7 +30,7 @@
 | 스킬 | 역할 |
 |---|---|
 | `deep-interview` | frontier 기반 라운드 인터뷰로 요구사항 확정 |
-| `delegation` | 서브에이전트 위임 여부·병렬 수·모델 티어를 추천안과 함께 확인 |
+| `delegation` | 서브에이전트 위임 여부·병렬 수·모델 티어를 추천안과 함께 확인. 리뷰는 다른 벤더 CLI(codex·claude·agy)도 선택지로 두고, 모델 계열·추론 수준은 CLI에서 조회한 목록으로 물음 |
 | `spec-review` | 문서를 완결성·실행가능성 두 축으로 리뷰 |
 | `code-review` | 코드를 정확성·정합성 두 축으로 리뷰 |
 
@@ -69,7 +69,7 @@
 
 | 스킬 | 역할 |
 |---|---|
-| `init` | 프로젝트 지침 파일 작성 + `AGENTS.md` ← `CLAUDE.md` 연결. 번들 `/init`를 대체한다 |
+| `init` | 프로젝트 지침 파일 작성 + `AGENTS.md` ← `CLAUDE.md` 연결. Claude Code에서는 번들 `/init`를 대체한다 |
 
 ### 메타 — 이 저장소 전용
 
@@ -99,9 +99,9 @@ design ─┬─ (S) 문서 없이 ───────────┐
 
 ## 호출 방법
 
-전부 자동 발동한다(`disable-model-invocation`을 쓰지 않는다). 슬래시를 칠 필요는 없지만 `/design`처럼 이름으로 직접 호출할 수도 있다 — Claude Code에서 커스텀 커맨드는 스킬로 통합됐다.
+전부 자동 발동한다(`disable-model-invocation`을 쓰지 않는다). 세 하네스 모두 frontmatter의 `name`과 `description`만 읽고, description이 발동 조건이 된다. 이름으로 직접 부를 수도 있으며 부르는 형식은 하네스마다 다르다(예: Claude Code의 `/design`).
 
-`init`은 번들 스킬 `/init`와 이름이 같아 **그것을 덮어쓴다.** 개인 스킬이 번들 스킬보다 우선한다.
+Claude Code에서는 `init`이 번들 스킬 `/init`와 이름이 같아 **그것을 덮어쓴다.** 개인 스킬이 번들 스킬보다 우선한다.
 
 ## 설계 원칙
 
