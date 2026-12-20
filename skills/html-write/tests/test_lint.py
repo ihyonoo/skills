@@ -205,3 +205,18 @@ def test_main_in_fragment_is_flagged(tmp_path):
 def test_nested_main_in_full_document_is_flagged(tmp_path):
     html = "<html><body><main><main>" + section("") + "</main></main></body></html>"
     assert_flagged(run(tmp_path, html), "<main>")
+
+
+def test_verb_endings_like_noun_exceptions_are_flagged(tmp_path):
+    for body in ["<ul><li>연결이 끊겼나 보다</li></ul>", "<ul><li>중고 장비를 되판다</li></ul>"]:
+        assert_flagged(run(tmp_path, section(body)), "서술형 종결")
+
+
+def test_unclosed_section_before_main_end_is_checked(tmp_path):
+    html = '<html><body><main><section id="b"><h2>x</h2><ul><li>요점</li></ul></main></body></html>'
+    assert_flagged(run(tmp_path, html), "핵심 박스")
+
+
+def test_id_colliding_with_element_outside_main_is_flagged(tmp_path):
+    html = '<html><body><nav id="toc"></nav><main>' + section("", sid="toc") + "</main></body></html>"
+    assert_flagged(run(tmp_path, html), "id 중복: toc")

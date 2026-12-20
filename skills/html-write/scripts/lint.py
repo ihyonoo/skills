@@ -26,19 +26,23 @@ VOID_TAGS = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link",
 # "필요" "중요" "요약"처럼 요로 끝나는 명사는 걸리지 않게 요 앞 글자를 한정
 SENTENCE_END = re.compile(r"(다|[어아해애에예세네군지걸래대나까]요|죠)[.!?]?$")
 SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+")
-# 다로 끝나는 명사·조사. 마지막 단어가 이것으로 끝나면 종결 어미가 아님
-NOT_ENDING_IN_DA = ("람다", "바다", "판다", "캐나다", "마다", "보다")
+# 다로 끝나지만 종결 어미가 아닌 마지막 단어
+# - 단어 전체 일치: 동사(되판다)와 겹치는 명사
+# - 끝 일치: 붙여 쓴 명사·조사(AWS람다, 1초마다)
+# - 보다: 앞말에 붙은 조사만(TCP보다). 띄어 쓴 보다는 동사(끊겼나 보다)
+NOUNS_ENDING_IN_DA = {"바다", "판다"}
+SUFFIXES_ENDING_IN_DA = ("람다", "캐나다", "마다")
 
 
 class _Checker(HTMLParser):
-    def __init__(self, scoped):
+    def __init__(self, scoped, reserved=()):
         super().__init__(convert_charrefs=True)
         self.scoped = scoped  # True면 <main> 안만 검사
         self.stack = []
         self.buf = []
         self.buf_line = None
         self.violations = []
-        self.ids = set()
+        self.ids = set(reserved)  # 템플릿이 이미 쓰는 id 포함
 
     # ---------- 상태 ----------
 
@@ -64,7 +68,8 @@ class _Checker(HTMLParser):
             if not SENTENCE_END.search(sentence):
                 continue
             last_word = sentence.rstrip(".!?").split()[-1]
-            if last_word.endswith(NOT_ENDING_IN_DA):
+            if (last_word in NOUNS_ENDING_IN_DA or last_word.endswith(SUFFIXES_ENDING_IN_DA)
+                    or (last_word.endswith("보다") and last_word != "보다")):
                 continue
             self._report(line, f"서술형 종결: {text}")
             return
@@ -86,6 +91,7 @@ class _Checker(HTMLParser):
         classes = set((attrs.get("class") or "").split())
         line = self.getpos()[0]
 
+        self._track_id(attrs, line)
         if self._in_scope():
             self._check_anywhere(tag, attrs, line)
             if not self._skipping():
@@ -112,14 +118,17 @@ class _Checker(HTMLParser):
     def handle_endtag(self, tag):
         if tag in BLOCK_TAGS:
             self._flush()
+        if tag == "main" and not self.scoped:
+            self._report(self.getpos()[0], "</main> 사용. 템플릿이 붙이므로 쓰지 않음")
         if not any(e["tag"] == tag for e in self.stack):
             return
+        # 닫는 태그가 함께 닫아 버리는 섹션도 검사
         while self.stack:
             e = self.stack.pop()
+            if e["tag"] == "section" and e["scoped"]:
+                self._check_section(e)
             if e["tag"] == tag:
                 break
-        if tag == "section" and e["scoped"]:
-            self._check_section(e)
 
     def close(self):
         super().close()
@@ -131,15 +140,19 @@ class _Checker(HTMLParser):
 
     # ---------- 구조 ----------
 
+    # <main> 밖 id도 모아 두고, 검사 범위 안에서 겹칠 때만 보고
+    def _track_id(self, attrs, line):
+        sid = attrs.get("id")
+        if not sid:
+            return
+        if sid in self.ids and self._in_scope():
+            self._report(line, f"id 중복: {sid}. 목차 링크·실습 요소가 엉뚱한 곳을 가리킴")
+        self.ids.add(sid)
+
     # 코드·SVG 안에서도 검사
     def _check_anywhere(self, tag, attrs, line):
         if tag == "style":
             self._report(line, "<style> 사용. 스타일은 템플릿 것만 씀")
-        sid = attrs.get("id")
-        if sid and sid in self.ids:
-            self._report(line, f"id 중복: {sid}. 목차 링크·실습 요소가 엉뚱한 곳을 가리킴")
-        if sid:
-            self.ids.add(sid)
 
     def _check_element(self, tag, attrs, classes, line):
         if tag == "section" and not attrs.get("id"):
@@ -159,14 +172,15 @@ class _Checker(HTMLParser):
             self._report(e["line"], f"섹션 '{name}'에 h2 바로 다음 핵심 박스(div.key) 없음")
 
 
-def check(html, scoped=None):
+def check(html, scoped=None, reserved=()):
     """위반 목록을 (행 번호, 내용) 튜플로 반환
 
     scoped: True면 <main> 안만 검사. None이면 <main>이 있을 때 True
+    reserved: 이미 쓰인 id. 겹치면 id 중복
     """
     if scoped is None:
         scoped = "<main" in html
-    parser = _Checker(scoped)
+    parser = _Checker(scoped, reserved)
     parser.feed(html)
     parser.close()
     return sorted(parser.violations, key=lambda v: v[0] or 0)

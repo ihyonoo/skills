@@ -21,6 +21,7 @@ H1 = re.compile(r"<h1[^>]*>(.*?)</h1>", re.S)
 TAG = re.compile(r"<[^>]+>")
 BR = re.compile(r"<br\s*/?>", re.I)
 SLOT = re.compile(r"\{\{(TITLE|BODY)\}\}")
+ID = re.compile(r'\sid="([^"]+)"')
 
 
 def title_of(fragment):
@@ -60,8 +61,9 @@ def main(argv):
         print("<h1>이 비어 있음. 문서 제목을 적을 것")
         return 1
 
-    # 조각은 <main> 유무와 관계없이 전체를 검사
-    violations = check(fragment, scoped=False)
+    # 조각은 <main> 유무와 관계없이 전체를 검사. 템플릿 id와 겹쳐도 위반
+    template = TEMPLATE.read_text(encoding="utf-8")
+    violations = check(fragment, scoped=False, reserved=set(ID.findall(template)))
     if violations:
         print("\n".join(format_violations(violations)))
         print(f"위반 {len(violations)}건. 파일을 쓰지 않음")
@@ -69,7 +71,7 @@ def main(argv):
 
     # 한 번에 치환. 제목·본문 안의 {{...}}는 그대로 둠
     slots = {"TITLE": title, "BODY": fragment}
-    doc = SLOT.sub(lambda m: slots[m.group(1)], TEMPLATE.read_text(encoding="utf-8"))
+    doc = SLOT.sub(lambda m: slots[m.group(1)], template)
     out = free_path(target)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(doc, encoding="utf-8")

@@ -141,3 +141,18 @@ def test_tilde_in_output_path_is_expanded(tmp_path):
     )
     assert r.returncode == 0, r.stdout + r.stderr
     assert (tmp_path / "공부 노트" / "a.html").exists()
+
+
+def test_id_colliding_with_template_is_rejected(tmp_path):
+    r, out = run(tmp_path, GOOD.replace('id="intro"', 'id="arrow"'))
+    assert r.returncode == 1
+    assert "id 중복: arrow" in r.stdout
+    assert not out.exists()
+
+
+def test_stray_main_end_tag_is_rejected(tmp_path):
+    second = GOOD.split("</header>", 1)[1].replace('id="intro"', 'id="next"')
+    r, out = run(tmp_path, GOOD + "</main>" + second)
+    assert r.returncode == 1
+    assert "</main>" in r.stdout
+    assert not out.exists()
