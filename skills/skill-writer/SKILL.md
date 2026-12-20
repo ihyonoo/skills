@@ -1,6 +1,6 @@
 ---
 name: skill-writer
-description: 스킬을 새로 만들고, 기존 스킬을 고치고 나누고 지운다. "스킬 만들어줘" "스킬로 만들자" "이 스킬 고쳐줘"라고 할 때, SKILL.md의 본문이나 description을 손볼 때, 본문이 길어 references로 뺄 때 사용한다. 스킬 작업은 design 대신 이걸 쓴다.
+description: 스킬을 새로 만들고, 기존 스킬을 고치고 나누고 지운다. "스킬 만들어줘" "스킬로 만들자" "이 스킬 고쳐줘"라고 할 때, SKILL.md의 본문이나 description을 손볼 때, 본문이 길어 references로 뺄 때 사용한다. 스킬 작업은 design이나 skill-creator 대신 이걸 쓴다.
 ---
 
 작성 규칙은 루트 `AGENTS.md`에 있다. 무엇이든 쓰기 전에 읽어라. 규칙은 거기에 있고, 이 스킬에는 절차가 있다. **여기에 규칙을 다시 적지 마라.** 가리키기만 하라.
@@ -27,12 +27,14 @@ description: 스킬을 새로 만들고, 기존 스킬을 고치고 나누고 �
 
 ## 3. 쓴다
 
+기본 브랜치 위라면 쓰기 전에 branch-flow 스킬로 브랜치부터 만들어라. 커밋과 PR도 branch-flow 스킬을 따른다.
+
 `AGENTS.md`가 매 세션 로드되는데도 가장 자주 어기는 규칙이 네 개 있다. 로드가 문제였던 적은 없고, 확인이 문제다. 각 절을 열어 초안과 대조하고, 어느 것을 확인했는지 밝혀라.
 
 - 트리거 명세로서의 description — `AGENTS.md` §frontmatter
-- 본문 단어 수 — §Structure
-- 금지문 형태 — §Match sentence form to the failure mode
-- 하네스 중립성 — §Harness neutrality
+- 본문 단어 수 — §구조
+- 금지문 형태 — §문장 형식을 실패 유형에 맞춰라
+- 하네스 중립성 — §하네스 중립성
 
 ## 4. 이 순서로 검증한다
 
@@ -57,7 +59,6 @@ description: 스킬을 새로 만들고, 기존 스킬을 고치고 나누고 �
 
 - README 스킬 표에 스킬을 추가하고, 새 스킬이 다른 스킬을 호출하거나 다른 스킬에 호출되면 `흐름` 절을 갱신하라
 - 규칙 자체를 바꿔야 하거나 단어 수 예외가 필요하면 **제안하고 멈춰라.** 이 스킬에서 `AGENTS.md`나 `scripts/check-skills.sh`를 절대 고치지 마라
-- 브랜치, 커밋, PR은 사용자에게 맡겨라
 
 ## 절대 하지 마라
 

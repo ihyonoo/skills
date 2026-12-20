@@ -93,7 +93,7 @@ design ─┬─ (S) 문서 없이 ───────────┐
 
 `deep-interview`와 `spec-review`는 design·prd·trd가, `code-review`는 branch-flow가, `delegation`은 조사가 필요한 모든 스킬이 부른다.
 
-`skill-writer`는 이 흐름 밖에 있다. 스킬을 만들거나 고치는 작업에서 `design`을 대신하고, `deep-interview`(요구가 얇을 때)와 `delegation`(리뷰·발동 테스트 위임)을 부른다. 본문 리뷰는 `spec-review`의 규율만 따르고 프롬프트는 스킬 본문용으로 바꿔 쓴다 — 기존 두 축은 설계 문서를 전제하기 때문이다.
+`skill-writer`는 이 흐름 밖에 있다. 스킬을 만들거나 고치는 작업에서 `design`을 대신하고, `deep-interview`(요구가 얇을 때), `delegation`(리뷰·발동 테스트 위임), `branch-flow`(브랜치·커밋·PR)를 부른다. 본문 리뷰는 `spec-review`의 규율만 따르고 프롬프트는 스킬 본문용으로 바꿔 쓴다 — 기존 두 축은 설계 문서를 전제하기 때문이다.
 
 설계 메모는 M에서만 쓴다. L은 PRD·TRD가 그 역할을 대신하므로 같은 내용을 세 번 적지 않는다.
 
