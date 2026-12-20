@@ -80,7 +80,7 @@ skills/<name>/tests/            scripts/의 테스트
 
 `global-instructions.md`가 원본이고, `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.gemini/AGENTS.md`는 이 파일로 향하는 심볼릭 링크다. **항상 원본을 수정하라.**
 
-본문에 특정 에이전트 이름을 쓰지 마라 — `Claude는 대신 머지하지 않는다` (X) → `에이전트는 대신 머지하지 않는다` (O).
+본문에 특정 에이전트 이름을 쓰지 마라.
 
 이 규칙 문서는 `AGENTS.md`가 원본이고 `CLAUDE.md`가 이를 가리킨다. `init` 스킬이 프로젝트에 적용하는 방향과 같다. 어느 에이전트가 작업하든 같은 규칙을 읽는다.
 
