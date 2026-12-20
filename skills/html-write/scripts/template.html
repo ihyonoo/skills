@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="generator" content="html-write">
+<title>{{TITLE}}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* 왼쪽 목차 + 읽기 폭 본문. 강조색은 파랑(입력·선택)과 주황(변화) 두 가지 */
+:root {
+  --bg: #ffffff;
+  --sub: #f7f7f6;
+  --ink: #1a1a1a;
+  --muted: #6b6b6b;
+  --line: #e6e6e4;
+  --accent: #2752c9;
+  --accent-soft: #eaf0fd;
+  --hot: #c2560c;
+  --hot-soft: #fdf1e6;
+  --c-keyword: #cf222e;
+  --c-string: #0a3069;
+  --c-number: #0550ae;
+  --c-title: #8250df;
+  --c-type: #953800;
+  --c-comment: #6e7781;
+  --font-body: "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+  color-scheme: light;
+}
+[data-theme="dark"] {
+  --bg: #17181a;
+  --sub: #202124;
+  --ink: #e4e4e1;
+  --muted: #9d9d99;
+  --line: #313235;
+  --accent: #7fa3ff;
+  --accent-soft: #1d2944;
+  --hot: #f0a35e;
+  --hot-soft: #3b2715;
+  --c-keyword: #ff7b72;
+  --c-string: #a5d6ff;
+  --c-number: #79c0ff;
+  --c-title: #d2a8ff;
+  --c-type: #ffa657;
+  --c-comment: #8b949e;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; background: var(--bg); }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body {
+  margin: 0; background: var(--bg); color: var(--ink);
+  font-family: var(--font-body); font-size: 16px; line-height: 1.75;
+  word-break: keep-all; overflow-wrap: break-word;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* 조작 버튼 */
+.ctl {
+  position: fixed; top: 12px; z-index: 10;
+  font: 500 12.5px var(--font-body); color: var(--muted);
+  background: var(--bg); border: 1px solid var(--line); border-radius: 6px;
+  padding: 4px 10px; cursor: pointer;
+}
+.ctl:hover { color: var(--ink); border-color: var(--ink); }
+#toc-toggle { left: 12px; }
+#theme-toggle { right: 12px; }
+
+/* 배치 */
+.layout { display: grid; grid-template-columns: 200px minmax(0, 800px); gap: 56px; justify-content: center; padding: 56px 24px 96px; }
+main { min-width: 0; }
+nav.toc { position: sticky; top: 56px; align-self: start; max-height: calc(100vh - 80px); overflow-y: auto; font-size: 13.5px; line-height: 1.5; }
+nav.toc .brand { font-weight: 700; margin: 0 0 10px; padding: 0 6px; }
+nav.toc ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px; }
+nav.toc li { margin: 0; }
+nav.toc a { display: grid; grid-template-columns: 24px 1fr; color: var(--muted); text-decoration: none; padding: 4px 6px; border-radius: 4px; }
+nav.toc a:hover { color: var(--ink); background: var(--sub); }
+nav.toc a.active { color: var(--ink); background: var(--sub); font-weight: 500; }
+nav.toc .n { font-family: var(--font-mono); font-size: 11px; padding-top: 2px; }
+body.toc-hidden nav.toc { display: none; }
+body.toc-hidden .layout { grid-template-columns: minmax(0, 800px); }
+@media (max-width: 960px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 56px 16px 64px; }
+  nav.toc { position: static; max-height: none; }
+  nav.toc ol { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+  body.toc-hidden .layout { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* 제목 */
+h1 { font-size: 30px; line-height: 1.3; margin: 0 0 6px; letter-spacing: -0.01em; }
+header .sub { color: var(--muted); margin: 0; }
+section { margin-top: 32px; padding-top: 32px; border-top: 1px solid var(--line); }
+section > h2 { font-size: 22px; line-height: 1.4; margin: 0 0 14px; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+h3 { font-size: 17px; line-height: 1.45; margin: 28px 0 8px; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
+h4 { font-size: 15px; margin: 18px 0 6px; color: var(--muted); }
+.num { font-family: var(--font-mono); font-size: 13px; font-weight: 400; color: var(--muted); }
+h3 .num { font-size: 12px; }
+.en { font-size: 13.5px; font-weight: 400; color: var(--muted); }
+
+/* 본문 */
+main ul, main ol { margin: 6px 0; padding-left: 1.2em; }
+main li { margin: 4px 0; }
+main li > ul, main li > ol { margin: 2px 0; }
+li::marker { color: var(--muted); }
+strong { font-weight: 700; }
+a { color: var(--accent); text-underline-offset: 2px; }
+.muted { color: var(--muted); }
+.small { font-size: 13.5px; }
+.mono { font-family: var(--font-mono); font-size: 0.92em; font-variant-numeric: tabular-nums; }
+.acc { color: var(--accent); }
+.hot { color: var(--hot); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* 핵심 박스, 예시 */
+.key { background: var(--sub); border-left: 3px solid var(--ink); border-radius: 0 6px 6px 0; padding: 10px 16px; margin: 0 0 18px; }
+.key ul { margin: 0; }
+.ex { border: 1px solid var(--line); border-radius: 8px; padding: 12px 16px; margin: 14px 0; }
+.ex-t { font-size: 12.5px; font-weight: 700; color: var(--muted); margin-bottom: 6px; }
+
+/* 코드, 계산 과정 */
+code { font-family: var(--font-mono); font-size: 0.88em; background: var(--sub); border-radius: 4px; padding: 0.1em 0.35em; }
+pre { font-family: var(--font-mono); font-size: 13.5px; line-height: 1.6; background: var(--sub); border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px; margin: 12px 0; overflow-x: auto; white-space: pre; word-break: normal; overflow-wrap: normal; }
+pre code { background: none; padding: 0; font-size: inherit; border-radius: 0; }
+pre.eq { background: var(--bg); font-size: 13px; }
+.hljs-keyword, .hljs-selector-tag, .hljs-doctag { color: var(--c-keyword); }
+.hljs-string, .hljs-regexp, .hljs-template-string { color: var(--c-string); }
+.hljs-number, .hljs-literal, .hljs-attr, .hljs-variable, .hljs-attribute, .hljs-symbol { color: var(--c-number); }
+.hljs-title, .hljs-section, .hljs-function .hljs-title { color: var(--c-title); }
+.hljs-type, .hljs-built_in, .hljs-params, .hljs-meta { color: var(--c-type); }
+.hljs-comment, .hljs-quote { color: var(--c-comment); font-style: italic; }
+
+/* 표 */
+.scroll-x { overflow-x: auto; }
+main table { border-collapse: collapse; font-size: 14.5px; margin: 10px 0; }
+main th, main td { border-bottom: 1px solid var(--line); padding: 7px 12px; text-align: left; vertical-align: top; }
+main th { color: var(--muted); font-weight: 500; font-size: 13px; }
+
+/* 그림 */
+figure { margin: 16px 0; }
+figure svg { display: block; max-width: 100%; height: auto; margin: 0 auto; color: var(--ink); }
+figcaption { font-size: 13px; color: var(--muted); margin-top: 6px; text-align: center; }
+pre.mermaid { background: transparent; border: 0; padding: 0; text-align: center; }
+pre.mermaid svg { max-width: 100%; height: auto; }
+svg .bx { fill: var(--bg); stroke: currentColor; stroke-width: 1.2; }
+svg .bx.sub { fill: var(--sub); }
+svg .bx.acc { fill: var(--accent-soft); stroke: var(--accent); }
+svg .bx.hot { fill: var(--hot-soft); stroke: var(--hot); }
+svg .ln { fill: none; stroke: currentColor; stroke-width: 1.2; }
+svg .ln.acc { stroke: var(--accent); stroke-width: 1.6; }
+svg .ln.hot { stroke: var(--hot); stroke-width: 1.6; }
+svg text { fill: currentColor; font-family: var(--font-body); }
+svg text.m { font-family: var(--font-mono); }
+svg text.mu { fill: var(--muted); }
+svg text.acc { fill: var(--accent); }
+svg text.hot { fill: var(--hot); }
+.mk-ink { fill: var(--ink); }
+.mk-acc { fill: var(--accent); }
+.mk-hot { fill: var(--hot); }
+
+/* 수식 */
+.katex { font-size: 1.05em; }
+.katex-display { overflow-x: auto; overflow-y: hidden; padding: 2px 0; }
+
+/* 실습 */
+.lab { border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin: 16px 0; background: var(--sub); }
+.lab-title { font-size: 12.5px; font-weight: 700; color: var(--muted); margin-bottom: 10px; }
+.row { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+.field { display: grid; gap: 3px; min-width: 0; }
+.field label { font-size: 12.5px; color: var(--muted); }
+.lab input, .lab select, .lab textarea { font: 13.5px var(--font-mono); color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 9px; min-width: 0; }
+.btn { font: 500 13.5px var(--font-body); color: var(--bg); background: var(--ink); border: 1px solid var(--ink); border-radius: 6px; padding: 6px 13px; cursor: pointer; }
+.btn.ghost { color: var(--ink); background: var(--bg); border-color: var(--line); }
+.btn.ghost:hover { border-color: var(--ink); }
+.out { font-family: var(--font-mono); font-size: 13px; margin-top: 10px; white-space: pre-wrap; word-break: break-all; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mk-ink"/></marker>
+    <marker id="arrow-acc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mk-acc"/></marker>
+    <marker id="arrow-hot" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mk-hot"/></marker>
+  </defs>
+</svg>
+<button class="ctl" id="toc-toggle" type="button" aria-controls="toc" aria-expanded="true">목차</button>
+<button class="ctl" id="theme-toggle" type="button">다크 모드</button>
+<div class="layout">
+<nav class="toc" id="toc" aria-label="목차">
+  <div class="brand">{{TITLE}}</div>
+  <ol id="toc-list"></ol>
+</nav>
+<main>
+{{BODY}}
+</main>
+</div>
+<script>
+(() => {
+  const CDN = {
+    katex: 'https://cdn.jsdelivr.net/npm/katex@0.16/dist/',
+    hljs: 'https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11/build/highlight.min.js',
+    mermaid: 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs',
+  };
+  const root = document.documentElement;
+  const main = document.querySelector('main');
+
+  // 탭 제목과 목차 머리는 h1에서 다시 채움. 고치기에서 h1만 바뀌어도 맞음
+  const h1 = main.querySelector('h1');
+  if (h1) {
+    const t = h1.innerText.replace(/\s+/g, ' ').trim();
+    document.title = t;
+    document.querySelector('#toc .brand').textContent = t;
+  }
+
+  // 표는 가로 스크롤 영역으로 감쌈
+  main.querySelectorAll('table').forEach((t) => {
+    if (t.parentElement.classList.contains('scroll-x')) return;
+    const wrap = document.createElement('div');
+    wrap.className = 'scroll-x';
+    t.before(wrap);
+    wrap.append(t);
+  });
+
+  // 섹션 번호와 목차
+  const list = document.getElementById('toc-list');
+  const links = new Map();
+  main.querySelectorAll(':scope > section[id]').forEach((sec, i) => {
+    const h2 = sec.querySelector(':scope > h2');
+    if (!h2) return;
+    const n = String(i + 1).padStart(2, '0');
+    const label = h2.cloneNode(true);
+    label.querySelectorAll('.en').forEach((e) => e.remove());
+    h2.insertAdjacentHTML('afterbegin', `<span class="num">${n}</span>`);
+    sec.querySelectorAll(':scope > h3').forEach((h3, j) => {
+      h3.insertAdjacentHTML('afterbegin', `<span class="num">${i + 1}.${j + 1}</span>`);
+    });
+    const a = document.createElement('a');
+    a.href = '#' + sec.id;
+    a.innerHTML = `<span class="n">${n}</span><span></span>`;
+    a.lastChild.textContent = label.textContent.trim();
+    const li = document.createElement('li');
+    li.append(a);
+    list.append(li);
+    links.set(sec, a);
+  });
+
+  // 지금 읽는 섹션 강조: 화면 위 25% 선을 지난 마지막 섹션
+  // 끝까지 내리면 마지막 섹션. 짧은 마지막 섹션은 그 선에 닿지 않음
+  const secs = [...links.keys()];
+  const spy = () => {
+    if (!secs.length) return;
+    const line = window.innerHeight * 0.25;
+    let cur = secs[0];
+    secs.forEach((sec) => {
+      if (sec.getBoundingClientRect().top <= line) cur = sec;
+    });
+    if (window.scrollY > 0 && window.innerHeight + window.scrollY >= root.scrollHeight - 2) {
+      cur = secs[secs.length - 1];
+    }
+    links.forEach((a) => a.classList.remove('active'));
+    links.get(cur).classList.add('active');
+  };
+  window.addEventListener('scroll', spy, { passive: true });
+  window.addEventListener('resize', spy);
+  spy();
+
+  // 목차 접기
+  const tocBtn = document.getElementById('toc-toggle');
+  tocBtn.addEventListener('click', () => {
+    const hidden = document.body.classList.toggle('toc-hidden');
+    tocBtn.setAttribute('aria-expanded', String(!hidden));
+  });
+
+  // 외부 라이브러리는 필요한 문서에서만 불러옴. 오프라인이면 원문 그대로 둠
+  const loadScript = (src) => new Promise((ok, fail) => {
+    const s = document.createElement('script');
+    s.src = src;
+    s.onload = ok;
+    s.onerror = fail;
+    document.head.append(s);
+  });
+  const loadCss = (href) => {
+    const l = document.createElement('link');
+    l.rel = 'stylesheet';
+    l.href = href;
+    document.head.append(l);
+  };
+
+  // 수식: \( \) 인라인, \[ \] 또는 $$ $$ 블록
+  if (/\\\(|\\\[|\$\$/.test(main.textContent)) {
+    loadCss(CDN.katex + 'katex.min.css');
+    loadScript(CDN.katex + 'katex.min.js')
+      .then(() => loadScript(CDN.katex + 'contrib/auto-render.min.js'))
+      .then(() => renderMathInElement(main, {
+        delimiters: [
+          { left: '$$', right: '$$', display: true },
+          { left: '\\[', right: '\\]', display: true },
+          { left: '\\(', right: '\\)', display: false },
+        ],
+        ignoredClasses: ['eq', 'mermaid'],
+        throwOnError: false,
+      }))
+      .catch(() => {});
+  }
+
+  // 코드 구문 강조
+  const codes = main.querySelectorAll('pre > code');
+  if (codes.length) {
+    loadScript(CDN.hljs).then(() => codes.forEach((c) => hljs.highlightElement(c))).catch(() => {});
+  }
+
+  // 다이어그램: 테마를 바꾸면 원문에서 다시 그림
+  const diagrams = [...main.querySelectorAll('pre.mermaid')];
+  diagrams.forEach((d) => { d.dataset.src = d.textContent; });
+  let mermaid = null;
+  async function renderDiagrams() {
+    if (!diagrams.length) return;
+    try {
+      mermaid = mermaid || (await import(CDN.mermaid)).default;
+      // 문서 색 변수를 그대로 넘겨 본문과 같은 색으로 그림
+      const css = getComputedStyle(root);
+      const v = (name) => css.getPropertyValue(name).trim();
+      mermaid.initialize({
+        startOnLoad: false,
+        theme: 'base',
+        darkMode: root.dataset.theme === 'dark',
+        fontFamily: getComputedStyle(document.body).fontFamily,
+        themeVariables: {
+          fontSize: '14px',
+          background: v('--bg'),
+          mainBkg: v('--sub'),
+          primaryColor: v('--sub'),
+          primaryTextColor: v('--ink'),
+          primaryBorderColor: v('--muted'),
+          secondaryColor: v('--accent-soft'),
+          tertiaryColor: v('--bg'),
+          lineColor: v('--muted'),
+          textColor: v('--ink'),
+          edgeLabelBackground: v('--bg'),
+          clusterBkg: v('--bg'),
+          clusterBorder: v('--line'),
+          actorBkg: v('--sub'),
+          actorBorder: v('--muted'),
+          actorTextColor: v('--ink'),
+          actorLineColor: v('--line'),
+          signalColor: v('--ink'),
+          signalTextColor: v('--ink'),
+          labelBoxBkgColor: v('--sub'),
+          labelBoxBorderColor: v('--muted'),
+          labelTextColor: v('--ink'),
+          noteBkgColor: v('--hot-soft'),
+          noteBorderColor: v('--hot'),
+          noteTextColor: v('--ink'),
+        },
+      });
+      diagrams.forEach((d) => {
+        d.removeAttribute('data-processed');
+        d.textContent = d.dataset.src;
+      });
+      await mermaid.run({ nodes: diagrams });
+    } catch (err) {
+      console.error(err);
+    }
+  }
+  renderDiagrams();
+
+  // 테마: 항상 라이트로 시작
+  const themeBtn = document.getElementById('theme-toggle');
+  themeBtn.addEventListener('click', () => {
+    const dark = root.dataset.theme !== 'dark';
+    root.dataset.theme = dark ? 'dark' : 'light';
+    themeBtn.textContent = dark ? '라이트 모드' : '다크 모드';
+    renderDiagrams();
+  });
+})();
+</script>
+</body>
+</html>
