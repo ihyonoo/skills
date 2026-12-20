@@ -21,6 +21,16 @@ skills/<name>/tests/            scripts/의 테스트
 
 현재 예외: `frontend-design` (2000단어).
 
+## 외부 포크 스킬
+
+외부 스킬을 포크한 경우(현재 `docx`, 출처 `anthropics/skills`)는 업스트림 변경을 병합할 수 있도록 원문을 유지한다. 아래 항목 외에는 이 문서의 규칙을 그대로 따른다. 본문 1000단어 제한도 적용된다.
+
+- 언어, description 형식, frontmatter 키(`license` 등)를 원문 그대로 둔다. `check-skills.sh`는 `upstream/<name>/`이 있는 스킬에서 이 검사를 건너뛴다
+- 하네스 전용 문구와 지역 기본값(용지, 글꼴 등)만 고쳐라. 고친 줄은 병합 때 충돌하므로 최소로 고쳐라
+- 포크한 시점의 원본을 `upstream/<name>/`에 둔다. 이 폴더를 손으로 고치지 마라
+- 업스트림이 바뀌면 `scripts/sync-upstream.py <name>`으로 병합하라. 원본 위치는 스크립트의 `SOURCES`에 적는다
+- 라이선스 파일을 지우지 마라
+
 ## frontmatter
 
 정확히 두 필드만 쓴다: `name`, `description`. 선택적으로 `argument-hint`.
@@ -90,6 +100,7 @@ skills/<name>/tests/            scripts/의 테스트
 
 - 스킬 본문과 지침 문서는 명령형(`~하라`)으로 쓴다
 - 코드 식별자, 파일 경로, 커맨드, 굳어진 기술 용어는 원문 그대로 둔다
+- 외부 포크 스킬은 §외부 포크 스킬을 따른다
 
 ## 스킬을 고친 뒤
 
