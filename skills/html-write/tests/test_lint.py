@@ -153,3 +153,55 @@ def test_subtitle_paragraph_passes(tmp_path):
 
 def test_style_block_is_flagged(tmp_path):
     assert_flagged(run(tmp_path, section("<style>.x { color: red }</style>")), "<style>")
+
+
+def test_particles_and_nouns_ending_in_da_pass(tmp_path):
+    body = (
+        "<ul><li>재전송: 타임아웃 발생할 때마다</li><li>지연: UDP가 TCP보다</li>"
+        "<li>서버리스 = AWS람다</li></ul>"
+        "<table><tr><td>1초마다</td><td>캐나다</td></tr></table>"
+    )
+    assert_clean(run(tmp_path, section(body)))
+
+
+def test_text_around_pre_is_split(tmp_path):
+    body = "<ul><li>다음처럼 호출한다\n<pre><code>f(x)</code></pre>\n반환값은 정수</li></ul>"
+    assert_flagged(run(tmp_path, section(body)), "서술형 종결")
+
+
+def test_unclosed_section_is_checked(tmp_path):
+    html = '<section id="a"><h2>제목</h2><ul><li>요점</li></ul>'
+    assert_flagged(run(tmp_path, html), "핵심 박스")
+
+
+def test_nested_section_is_flagged(tmp_path):
+    assert_flagged(run(tmp_path, section(section("", sid="b"), sid="a")), "section 중첩")
+
+
+def test_duplicate_id_is_flagged(tmp_path):
+    html = section("", sid="a") + section("", sid="a")
+    assert_flagged(run(tmp_path, html), "id 중복: a")
+
+
+def test_duplicate_id_in_lab_is_flagged(tmp_path):
+    lab = '<div class="lab"><button id="run">실행</button></div>'
+    assert_flagged(run(tmp_path, section(lab + lab)), "id 중복: run")
+
+
+def test_style_inside_svg_is_flagged(tmp_path):
+    svg = '<figure><svg viewBox="0 0 10 10"><style>.bx{fill:#fff}</style></svg></figure>'
+    assert_flagged(run(tmp_path, section(svg)), "<style> 사용")
+
+
+def test_main_in_fragment_is_flagged(tmp_path):
+    from importlib import util
+    spec = util.spec_from_file_location("lint", LINT)
+    lint = util.module_from_spec(spec)
+    spec.loader.exec_module(lint)
+    found = lint.check("<main>" + section("") + "</main>", scoped=False)
+    assert any("<main>" in msg for _, msg in found), found
+
+
+def test_nested_main_in_full_document_is_flagged(tmp_path):
+    html = "<html><body><main><main>" + section("") + "</main></main></body></html>"
+    assert_flagged(run(tmp_path, html), "<main>")

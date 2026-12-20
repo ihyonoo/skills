@@ -206,6 +206,14 @@ svg text.hot { fill: var(--hot); }
   const root = document.documentElement;
   const main = document.querySelector('main');
 
+  // 탭 제목과 목차 머리는 h1에서 다시 채움. 고치기에서 h1만 바뀌어도 맞음
+  const h1 = main.querySelector('h1');
+  if (h1) {
+    const t = h1.innerText.replace(/\s+/g, ' ').trim();
+    document.title = t;
+    document.querySelector('#toc .brand').textContent = t;
+  }
+
   // 표는 가로 스크롤 영역으로 감쌈
   main.querySelectorAll('table').forEach((t) => {
     if (t.parentElement.classList.contains('scroll-x')) return;
@@ -239,14 +247,23 @@ svg text.hot { fill: var(--hot); }
   });
 
   // 지금 읽는 섹션 강조
+  const mark = (sec) => {
+    links.forEach((a) => a.classList.remove('active'));
+    links.get(sec).classList.add('active');
+  };
+  // 끝까지 내리면 마지막 섹션. 짧은 마지막 섹션은 기준선에 닿지 않음
+  const last = [...links.keys()].pop();
+  const markEnd = () => {
+    if (last && window.innerHeight + window.scrollY >= root.scrollHeight - 2) mark(last);
+  };
   const spy = new IntersectionObserver((entries) => {
     entries.forEach((e) => {
-      if (!e.isIntersecting) return;
-      links.forEach((a) => a.classList.remove('active'));
-      links.get(e.target).classList.add('active');
+      if (e.isIntersecting) mark(e.target);
     });
+    markEnd();
   }, { rootMargin: '0px 0px -75% 0px' });
   links.forEach((a, sec) => spy.observe(sec));
+  window.addEventListener('scroll', markEnd, { passive: true });
 
   // 목차 접기
   const tocBtn = document.getElementById('toc-toggle');

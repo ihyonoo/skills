@@ -19,13 +19,15 @@ from lint import check, format_violations  # noqa: E402
 TEMPLATE = HERE / "template.html"
 H1 = re.compile(r"<h1[^>]*>(.*?)</h1>", re.S)
 TAG = re.compile(r"<[^>]+>")
+BR = re.compile(r"<br\s*/?>", re.I)
+SLOT = re.compile(r"\{\{(TITLE|BODY)\}\}")
 
 
 def title_of(fragment):
     m = H1.search(fragment)
     if not m:
         return None
-    text = " ".join(html.unescape(TAG.sub("", m.group(1))).split())
+    text = " ".join(html.unescape(TAG.sub("", BR.sub(" ", m.group(1)))).split())
     return html.escape(text, quote=False)
 
 
@@ -45,20 +47,30 @@ def main(argv):
         print("사용: python3 build.py <본문 조각 파일> <출력 경로>", file=sys.stderr)
         return 2
     fragment = Path(argv[1]).read_text(encoding="utf-8")
-
-    title = title_of(fragment)
-    if not title:
-        print("본문 조각에 <h1>이 없음. <header><h1>문서 제목</h1></header>로 시작할 것")
+    target = Path(os.path.abspath(os.path.expanduser(argv[2])))
+    if target.suffix.lower() != ".html":
+        print(f"출력 경로는 .html 파일이어야 함: {target}")
         return 1
 
-    violations = check(fragment)
+    title = title_of(fragment)
+    if title is None:
+        print("본문 조각에 <h1>이 없음. <header><h1>문서 제목</h1></header>로 시작할 것")
+        return 1
+    if not title:
+        print("<h1>이 비어 있음. 문서 제목을 적을 것")
+        return 1
+
+    # 조각은 <main> 유무와 관계없이 전체를 검사
+    violations = check(fragment, scoped=False)
     if violations:
         print("\n".join(format_violations(violations)))
         print(f"위반 {len(violations)}건. 파일을 쓰지 않음")
         return 1
 
-    doc = TEMPLATE.read_text(encoding="utf-8").replace("{{TITLE}}", title).replace("{{BODY}}", fragment)
-    out = free_path(Path(os.path.abspath(argv[2])))
+    # 한 번에 치환. 제목·본문 안의 {{...}}는 그대로 둠
+    slots = {"TITLE": title, "BODY": fragment}
+    doc = SLOT.sub(lambda m: slots[m.group(1)], TEMPLATE.read_text(encoding="utf-8"))
+    out = free_path(target)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(doc, encoding="utf-8")
     print(out)

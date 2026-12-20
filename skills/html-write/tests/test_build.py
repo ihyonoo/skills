@@ -78,3 +78,66 @@ def test_lint_violation_fails_without_writing(tmp_path):
     assert r.returncode == 1
     assert "패딩이 필요하다" in r.stdout
     assert not out.exists()
+
+
+def test_main_in_fragment_is_rejected(tmp_path):
+    frag = GOOD.replace("<section", "<main><section", 1) + "</main>"
+    r, out = run(tmp_path, frag)
+    assert r.returncode == 1
+    assert not out.exists()
+
+
+def test_full_document_as_fragment_is_checked_outside_main(tmp_path):
+    frag = (
+        "<!DOCTYPE html><html><head><style>body{background:#000}</style></head><body>"
+        "<header><h1>T</h1></header><p>요약 문단이다.</p><main>"
+        '<section id="a"><h2>제목</h2><div class="key"><ul><li>요점</li></ul></div></section>'
+        "</main></body></html>"
+    )
+    r, out = run(tmp_path, frag)
+    assert r.returncode == 1
+    assert "<style> 사용" in r.stdout
+    assert not out.exists()
+
+
+def test_body_placeholder_in_title_is_not_expanded(tmp_path):
+    frag = GOOD.replace("블록 암호 <code>&amp;</code> 운영 모드", "Mustache {{BODY}} 자리")
+    r, out = run(tmp_path, frag)
+    assert r.returncode == 0, r.stdout
+    html = out.read_text(encoding="utf-8")
+    assert "<title>Mustache {{BODY}} 자리</title>" in html
+    assert html.count('id="intro"') == 1
+
+
+def test_line_break_in_title_becomes_space(tmp_path):
+    frag = GOOD.replace("블록 암호 <code>&amp;</code> 운영 모드", "블록 암호<br>운영 모드")
+    r, out = run(tmp_path, frag)
+    assert "<title>블록 암호 운영 모드</title>" in out.read_text(encoding="utf-8")
+
+
+def test_empty_h1_is_reported_as_empty(tmp_path):
+    frag = GOOD.replace("블록 암호 <code>&amp;</code> 운영 모드", " ")
+    r, out = run(tmp_path, frag)
+    assert r.returncode == 1
+    assert "비어 있음" in r.stdout
+    assert not out.exists()
+
+
+def test_output_path_must_be_html_file(tmp_path):
+    (tmp_path / "notes").mkdir()
+    r, _ = run(tmp_path, GOOD, out_name="notes")
+    assert r.returncode == 1
+    assert ".html" in r.stdout
+    assert not (tmp_path / "notes-2").exists()
+
+
+def test_tilde_in_output_path_is_expanded(tmp_path):
+    frag = tmp_path / "body.html"
+    frag.write_text(GOOD, encoding="utf-8")
+    env = {"HOME": str(tmp_path), "PATH": "/usr/bin:/bin"}
+    r = subprocess.run(
+        [sys.executable, str(BUILD), str(frag), "~/공부 노트/a.html"],
+        capture_output=True, text=True, env=env, cwd=tmp_path,
+    )
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert (tmp_path / "공부 노트" / "a.html").exists()

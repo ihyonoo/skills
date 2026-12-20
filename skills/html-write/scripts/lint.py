@@ -17,7 +17,7 @@ SKIP_CLASSES = {"eq", "mermaid"}
 BLOCK_TAGS = {
     "address", "article", "aside", "br", "caption", "dd", "details", "div", "dl", "dt",
     "figcaption", "figure", "footer", "h1", "h2", "h3", "h4", "h5", "h6", "header", "hr",
-    "label", "li", "main", "nav", "ol", "p", "section", "summary", "table", "tbody", "td",
+    "label", "li", "main", "nav", "ol", "p", "pre", "section", "summary", "table", "tbody", "td",
     "tfoot", "th", "thead", "tr", "ul",
 }
 VOID_TAGS = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
@@ -26,8 +26,8 @@ VOID_TAGS = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link",
 # "필요" "중요" "요약"처럼 요로 끝나는 명사는 걸리지 않게 요 앞 글자를 한정
 SENTENCE_END = re.compile(r"(다|[어아해애에예세네군지걸래대나까]요|죠)[.!?]?$")
 SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+")
-# 다로 끝나는 명사. 마지막 단어가 이것이면 종결 어미가 아님
-NOUNS_ENDING_IN_DA = {"람다", "바다", "판다"}
+# 다로 끝나는 명사·조사. 마지막 단어가 이것으로 끝나면 종결 어미가 아님
+NOT_ENDING_IN_DA = ("람다", "바다", "판다", "캐나다", "마다", "보다")
 
 
 class _Checker(HTMLParser):
@@ -38,6 +38,7 @@ class _Checker(HTMLParser):
         self.buf = []
         self.buf_line = None
         self.violations = []
+        self.ids = set()
 
     # ---------- 상태 ----------
 
@@ -63,7 +64,7 @@ class _Checker(HTMLParser):
             if not SENTENCE_END.search(sentence):
                 continue
             last_word = sentence.rstrip(".!?").split()[-1]
-            if last_word in NOUNS_ENDING_IN_DA:
+            if last_word.endswith(NOT_ENDING_IN_DA):
                 continue
             self._report(line, f"서술형 종결: {text}")
             return
@@ -85,8 +86,10 @@ class _Checker(HTMLParser):
         classes = set((attrs.get("class") or "").split())
         line = self.getpos()[0]
 
-        if self._in_scope() and not self._skipping():
-            self._check_element(tag, attrs, classes, line)
+        if self._in_scope():
+            self._check_anywhere(tag, attrs, line)
+            if not self._skipping():
+                self._check_element(tag, attrs, classes, line)
 
         if tag in VOID_TAGS:
             return
@@ -121,16 +124,32 @@ class _Checker(HTMLParser):
     def close(self):
         super().close()
         self._flush()
+        # 닫히지 않은 섹션
+        for e in reversed(self.stack):
+            if e["tag"] == "section" and e["scoped"]:
+                self._check_section(e)
 
     # ---------- 구조 ----------
+
+    # 코드·SVG 안에서도 검사
+    def _check_anywhere(self, tag, attrs, line):
+        if tag == "style":
+            self._report(line, "<style> 사용. 스타일은 템플릿 것만 씀")
+        sid = attrs.get("id")
+        if sid and sid in self.ids:
+            self._report(line, f"id 중복: {sid}. 목차 링크·실습 요소가 엉뚱한 곳을 가리킴")
+        if sid:
+            self.ids.add(sid)
 
     def _check_element(self, tag, attrs, classes, line):
         if tag == "section" and not attrs.get("id"):
             self._report(line, "section에 id 없음. 목차 링크에 필요")
+        if tag == "section" and any(e["tag"] == "section" for e in self.stack):
+            self._report(line, "section 중첩. 앞 섹션을 </section>으로 닫을 것")
+        if tag == "main":
+            self._report(line, "<main> 사용. 템플릿이 붙이므로 쓰지 않음")
         if tag == "p" and "sub" not in classes:
             self._report(line, "<p> 문단 사용. 목록·표로 바꿀 것")
-        if tag == "style":
-            self._report(line, "<style> 사용. 스타일은 템플릿 것만 씀")
 
     def _check_section(self, e):
         kids = e["children"]
@@ -140,9 +159,14 @@ class _Checker(HTMLParser):
             self._report(e["line"], f"섹션 '{name}'에 h2 바로 다음 핵심 박스(div.key) 없음")
 
 
-def check(html):
-    """위반 목록을 (행 번호, 내용) 튜플로 반환"""
-    parser = _Checker(scoped="<main" in html)
+def check(html, scoped=None):
+    """위반 목록을 (행 번호, 내용) 튜플로 반환
+
+    scoped: True면 <main> 안만 검사. None이면 <main>이 있을 때 True
+    """
+    if scoped is None:
+        scoped = "<main" in html
+    parser = _Checker(scoped)
     parser.feed(html)
     parser.close()
     return sorted(parser.violations, key=lambda v: v[0] or 0)
