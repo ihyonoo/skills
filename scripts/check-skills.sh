@@ -54,6 +54,10 @@ for dir in "$REPO"/skills/*/; do
 
   fm_name="$(fm_value "$file" name)"
   fm_desc="$(fm_value "$file" description)"
+  # 외부 포크 스킬은 upstream/<name>/에 기준본이 있다
+  # 원문 형식을 유지하므로 description 형식·frontmatter 키 검사를 건너뛴다
+  fork=0
+  [ -d "$REPO/upstream/$name" ] && fork=1
 
   [ -n "$fm_name" ] || report FAIL "$name" "name 필드가 없다"
   # 디렉터리 이름과 name이 다르면 호출 이름이 어긋난다
@@ -61,7 +65,7 @@ for dir in "$REPO"/skills/*/; do
 
   if [ -z "$fm_desc" ]; then
     report FAIL "$name" "description 필드가 없다"
-  else
+  elif [ "$fork" -eq 0 ]; then
     # 규약: "<무엇을 한다>. <언제 쓰는지>" 두 부분이어야 한다
     case "$fm_desc" in
       *"사용한다"*|*"쓴다"*) ;;
@@ -75,7 +79,13 @@ for dir in "$REPO"/skills/*/; do
   # 허용 필드 외의 키가 있으면 하네스마다 다르게 해석될 수 있다
   extra="$(awk 'NR==1&&$0=="---"{i=1;next} i&&$0=="---"{exit} i&&/^[a-z-]+: /{print $1}' "$file" \
     | tr -d ':' | grep -vE '^(name|description|argument-hint)$' || true)"
-  [ -z "$extra" ] || report WARN "$name" "규약 밖 frontmatter 키: $(echo "$extra" | tr '\n' ' ')"
+  [ -z "$extra" ] || [ "$fork" -eq 1 ] || report WARN "$name" "규약 밖 frontmatter 키: $(echo "$extra" | tr '\n' ' ')"
+
+  # 업스트림 원본이 기준본과 달라졌으면 병합할 때다. 원본이 없는 머신(종료 코드 2)은 건너뛴다
+  if [ "$fork" -eq 1 ]; then
+    python3 "$REPO/scripts/sync-upstream.py" "$name" --check >/dev/null 2>&1
+    [ $? -eq 1 ] && report WARN "$name" "업스트림이 바뀌었다. scripts/sync-upstream.py $name 으로 병합할 것"
+  fi
 
   # 본문 단어 수. frontmatter를 뺀 나머지만 센다
   words="$(awk 'NR==1&&$0=="---"{i=1;next} i&&$0=="---"{i=0;next} !i' "$file" | wc -w | tr -d ' ')"
