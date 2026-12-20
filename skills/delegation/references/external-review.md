@@ -4,24 +4,42 @@
 
 ## 먼저 사용 가능 여부를 확인하라
 
-CLI가 설치되어 있고 **그리고** 로그인 확인이 0으로 종료될 때만 선택지로 제시하라. 둘 중 하나라도 실패하면 아무 말 없이 선택지를 뺀다. 리뷰 도중에 사용자에게 설치나 로그인을 요구하지 마라.
+실행 중인 에이전트와 벤더가 다른 CLI만 후보다. CLI가 설치되어 있고 **그리고** 로그인 확인이 0으로 종료될 때만 선택지로 제시하라. 둘 중 하나라도 실패하면 아무 말 없이 선택지를 뺀다. 리뷰 도중에 사용자에게 설치나 로그인을 요구하지 마라.
 
-| 실행 중인 에이전트 | 외부 CLI | 설치 확인 | 로그인 확인 |
+| 외부 CLI | 벤더 | 설치 확인 | 로그인 확인 |
 |---|---|---|---|
-| Claude Code | `codex` | `command -v codex` | `codex login status` |
-| Codex | `claude` | `command -v claude` | `claude auth status` |
+| `codex` | OpenAI | `command -v codex` | `codex login status` |
+| `claude` | Anthropic | `command -v claude` | `claude auth status` |
+| `agy` (Antigravity) | Google | `command -v agy` | `agy login --status` |
 
-로그인 여부는 종료 코드로 판단하라. 인증 파일이 있는지로 판단하지 마라. 두 CLI 모두 환경 변수 토큰, 키체인 저장, 설정 홈 이전을 지원하므로 파일이 있다고 로그인된 것도, 없다고 로그인 안 된 것도 아니다.
+Claude Code에서는 `codex`·`agy`, Codex에서는 `claude`·`agy`, Antigravity에서는 `codex`·`claude`가 후보다. 사용 가능한 CLI가 여럿이면 각각을 선택지로 둔다.
 
-## 벤더를 묻고, 그다음 모델을 물어라
+로그인 여부는 종료 코드로 판단하라. 인증 파일이 있는지로 판단하지 마라. 이 CLI들은 환경 변수 토큰, 키체인 저장, 설정 홈 이전을 지원하므로 파일이 있다고 로그인된 것도, 없다고 로그인 안 된 것도 아니다.
 
-`codex`와 `claude`는 벤더 이름이지 모델이 아니다. 사용자가 외부 에이전트를 고르면 모델을 묻는 두 번째 질문을 하고, 답을 `-m`(codex) 또는 `--model`(claude)로 넘겨라.
+## 벤더를 묻고, 그다음 모델과 추론 수준을 물어라
+
+`codex`, `claude`, `agy`는 CLI 이름이지 모델이 아니다. 사용자가 외부 CLI를 고르면 질문을 두 번 더 하라. 모델 계열을 묻고, 그다음 추론 수준을 묻는다.
 
 **사용자가 진행하라고 했다는 이유로 그 질문을 건너뛰지 마라.** "리뷰 돌려"는 리뷰를 승인한 것이지 모델을 승인한 것이 아니다. CLI 기본값을 말없이 쓰면 어떤 모델이 지적 사항을 냈는지 가려진다. 이 질문이 있는 이유가 바로 그것이다.
 
-어느 CLI도 터미널 없이는 모델 목록을 조회하지 못한다. **하드코딩한 모델 목록을 확정된 것처럼 제시하지 마라.** 릴리스마다 낡는다. CLI 기본값을 선택지 하나로 제시하고, 사용자가 특정 모델을 직접 지정하게 하라. 기본값을 택하면 모델 플래그를 넘기지 마라.
+**모델 이름을 이 문서나 기억에서 꺼내 쓰지 마라.** 모델은 릴리스마다 바뀐다. 질문하기 직전에 CLI에서 목록을 조회하라.
 
-지적 사항과 함께 모델을 보고하라. 사용자가 기본값을 택했다면 문구 그대로 "CLI default"라고 보고하라. 버려진 stdout도 출력 파일도 실제 적용된 모델명을 알려주지 않으므로, 구체적인 이름을 적으면 추측이 된다.
+| CLI | 목록 조회 | 추론 수준 | 넘기는 방법 |
+|---|---|---|---|
+| `codex` | `codex debug models`의 JSON `models[]`. `visibility`가 `list`인 항목만 `priority` 오름차순으로 쓴다 | 항목의 `supported_reasoning_levels`. 기본값은 `default_reasoning_level` | `-m <slug> -c model_reasoning_effort=<수준>` |
+| `agy` | `agy models`. 한 줄에 `<id>`, 탭, 표시 이름. 출력 순서대로 쓴다 | id 끝의 접미사(`-low`, `-high` 등). 수준마다 id가 따로 있다 | `--model <id>` |
+| `claude` | 목록 명령이 없다. `claude --help`의 `--model` 설명에 나온 별칭을 쓴다. 별칭은 그 계열의 최신 모델로 풀린다 | `claude --help`의 `--effort` 값 | `--model <별칭> --effort <수준>` |
+
+질문은 이렇게 만들어라.
+
+1. **모델 계열**: 버전이나 추론 수준만 다른 항목은 한 계열로 묶고, 계열마다 최신 버전 하나만 남겨라. 실행 중인 에이전트와 같은 벤더의 모델은 빼라. `agy`는 다른 벤더의 모델도 제공한다. 이름에 `orchestrator`가, 설명에 delegation이나 long-running이 들어간 항목도 빼라. 스스로 작업을 나눠 맡기거나 오래 도는 모델은 한 번 읽고 지적하는 리뷰와 맞지 않는다. 맨 끝에 "CLI 기본값"을 둔다
+2. **추론 수준**: 고른 모델이 지원하는 수준을 제시하라. 같은 기준으로 설명에 delegation이나 long-running이 들어간 수준만 빼고, `xhigh`·`max` 같은 높은 수준은 남긴다. 수준이 하나뿐이거나 1번에서 CLI 기본값을 골랐으면 이 질문을 건너뛴다
+
+추천안은 SKILL.md 2단계에서 정한 티어에 맞춰 골라라. 추천안을 맨 앞, "CLI 기본값"을 맨 끝에 고정하고 남는 칸을 목록 앞쪽부터 채워라. 칸에 못 들어간 이름은 질문 문구에 적어 사용자가 직접 입력할 수 있게 하라. 조회가 실패하면 목록을 지어내지 마라. "CLI 기본값"과 직접 입력만 제시하라.
+
+CLI 기본값을 택하면 아래 호출 형태에서 CLI마다 첫 줄, 즉 모델·수준 플래그가 없는 형태를 그대로 쓴다.
+
+지적 사항과 함께 모델과 추론 수준을 보고하라. 사용자가 기본값을 택했다면 문구 그대로 "CLI default"라고 보고하라. 버려진 stdout도 출력 파일도 실제 적용된 모델명을 알려주지 않으므로, 구체적인 이름을 적으면 추측이 된다.
 
 ## 두 축이 아니라 한 번의 호출이다
 
@@ -31,7 +49,7 @@ CLI가 설치되어 있고 **그리고** 로그인 확인이 0으로 종료될 �
 
 ## 프롬프트 안에서 위임을 금지하라
 
-codex 경로에서는 외부 에이전트가 자신의 전역 지침을 읽는다. 실행 중인 에이전트가 읽는 것과 같은 파일이다. 그대로 두면 위임 규칙을 자기 자신에게 적용해 어떤 모델이 리뷰해야 하는지 묻느라 멈춘다. claude 경로는 지침 파일을 끄는 `--safe-mode`로 이를 피한다. 그래도 모든 프롬프트를 이 금지 문구로 시작하라. 어느 벤더에나 통하는 프롬프트 문구 하나가 둘로 나눈 것보다 낫다.
+codex와 agy 경로에서는 외부 에이전트가 자신의 전역 지침을 읽는다. 실행 중인 에이전트가 읽는 것과 같은 파일이다. 그대로 두면 위임 규칙을 자기 자신에게 적용해 어떤 모델이 리뷰해야 하는지 묻느라 멈춘다. claude 경로는 지침 파일을 끄는 `--safe-mode`로 이를 피한다. 그래도 모든 프롬프트를 이 금지 문구로 시작하라. 어느 벤더에나 통하는 프롬프트 문구 하나가 벤더마다 나눈 것보다 낫다.
 
 ```
 이 리뷰는 이 세션에서 직접 수행하라. 위임하지 마라. 어떤 모델이 리뷰할지 묻지 마라.
@@ -42,19 +60,27 @@ codex 경로에서는 외부 에이전트가 자신의 전역 지침을 읽는�
 
 프롬프트를 파일에 쓰고 stdin으로 넣어라. 프롬프트 텍스트를 명령줄에 끼워 넣지 마라. 프롬프트에는 경로, 따옴표, 코드가 들어 있고, CLI가 시작되기 전에 셸이 `$`, 백틱, 따옴표를 먼저 전개한다.
 
-```bash
-# codex — default model, then explicit model
-codex exec --sandbox read-only - -o "$OUT" < "$PROMPT" >/dev/null 2>&1
-codex exec --sandbox read-only -m "$MODEL" - -o "$OUT" < "$PROMPT" >/dev/null 2>&1
+`agy`는 stdin으로 프롬프트를 받지 않는다. `-p="$(cat "$PROMPT")"`처럼 `=`로 붙여 넘겨라. 큰따옴표 안 명령 치환의 결과는 셸이 다시 전개하지 않는다. 띄어 쓰면 다음 플래그를 프롬프트로 읽고 2로 종료한다.
 
-# claude — default model, then explicit model
+`$SCRATCH`는 실행 중인 에이전트가 제공하는 세션 스크래치 디렉터리다. 없으면 `mktemp -d`로 만든다. `$PROMPT`, `$OUT`, `$ERR`도 여기에 둔다.
+
+```bash
+# codex: 기본 모델, 그다음 모델·수준 지정
+codex exec --sandbox read-only - -o "$OUT" < "$PROMPT" >/dev/null 2>&1
+codex exec --sandbox read-only -m "$MODEL" -c model_reasoning_effort="$EFFORT" - -o "$OUT" < "$PROMPT" >/dev/null 2>&1
+
+# claude: 기본 모델, 그다음 모델·수준 지정
 claude -p --safe-mode --permission-mode plan < "$PROMPT" > "$OUT" 2>/dev/null
-claude -p --safe-mode --permission-mode plan --model "$MODEL" < "$PROMPT" > "$OUT" 2>/dev/null
+claude -p --safe-mode --permission-mode plan --model "$MODEL" --effort "$EFFORT" < "$PROMPT" > "$OUT" 2>/dev/null
+
+# agy: 저장소 루트에서 실행. 수준은 모델 id에 들어 있다
+agy -p="$(cat "$PROMPT")" --mode plan --add-dir "$SCRATCH" > "$OUT" 2>"$ERR"
+agy -p="$(cat "$PROMPT")" --mode plan --add-dir "$SCRATCH" --model "$MODEL" > "$OUT" 2>"$ERR"
 ```
 
 `--sandbox`는 `exec`의 옵션이므로 어떤 서브커맨드보다 앞에 와야 한다. `codex exec review --sandbox`는 파싱 에러다.
 
-`--safe-mode`는 훅, 스킬, 지침 파일을 끈다. 이것들은 권한 게이트 밖에서 쓰기를 수행할 수 있다. `--bare`로 대체하지 마라. `--bare`는 `ANTHROPIC_API_KEY`를 강제해 OAuth 로그인을 깨뜨린다. Codex에는 이에 해당하는 플래그가 없다. 위의 위임 금지 문구를 프롬프트 텍스트에 넣어야 하는 이유다.
+`--safe-mode`는 훅, 스킬, 지침 파일을 끈다. 이것들은 권한 게이트 밖에서 쓰기를 수행할 수 있다. `--bare`로 대체하지 마라. `--bare`는 `ANTHROPIC_API_KEY`를 강제해 OAuth 로그인을 깨뜨린다. Codex와 agy에는 이에 해당하는 플래그가 없다. 위의 위임 금지 문구를 프롬프트 텍스트에 넣어야 하는 이유다.
 
 프롬프트 안에 대상을 명시하라. 코드면 diff 범위, 문서면 파일 경로다. 이를 호출하는 스킬이 넘기라고 한 기준만 넘기고 그 이상은 넘기지 마라.
 
@@ -62,9 +88,20 @@ claude -p --safe-mode --permission-mode plan --model "$MODEL" < "$PROMPT" > "$OU
 
 이것이 유일한 형태다. Codex에는 내장 `review` 서브커맨드도 있고 그 프롬프트에 파일 경로를 실을 수 있다. 하지만 범위 선택자와 함께는 안 된다. `codex exec review --uncommitted "focus"`는 `error: the argument '--uncommitted' cannot be used with '[PROMPT]'`와 함께 2로 종료한다. 사용법 문자열에는 둘 다 적혀 있으므로 도움말을 읽지 말고 직접 실행해서 확인하라. 범위 선택자를 빼면 위 형태에 없는 것을 제공하지 않고, 별도의 샌드박스 처리가 필요하므로 사용하지 마라.
 
+## agy는 파일 읽기만 할 수 있다
+
+`agy`의 읽기 전용 가드는 `--mode plan`이다. 쓰기 허용 규칙이 있어도 쓰기를 막는다. `--settings`의 `permissions.deny`로 대신하지 마라. 허용 규칙이 함께 있으면 쓰기를 막지 못한다. `--disable-slash-commands`를 함께 넘기지 마라. plan 모드가 꺼진다.
+
+헤드리스 `-p`는 셸 명령과 작업 디렉터리 밖 파일 읽기를 자동 거부하고, 그래도 0으로 종료한다.
+
+- 리뷰 대상은 파일로 넘겨라. 저장소 밖에 둘 것(diff 등)은 `$SCRATCH`에 쓰고 `--add-dir`로 연다
+- 프롬프트에 "파일은 파일 읽기 도구로 읽어라. 셸 명령은 쓰지 마라"를 넣어라. diff 생성과 테스트 실행은 실행 중인 에이전트가 맡는다
+- 성공은 `$OUT`이 비어 있지 않은 것이다. 권한이 거부돼도 종료 코드는 0이므로 판단에 쓰지 않는다. `$OUT`이 비어 있으면 `$ERR`의 메시지(`auto-denied` 등)와 함께 실패로 보고하라
+
 ## 절대 하지 마라
 
-- 읽기 전용 가드 없이 실행하지 마라. codex는 `--sandbox read-only`, claude는 `--safe-mode --permission-mode plan`이다. 두 CLI 모두 기본값이 파일 쓰기이고, claude의 훅은 커스터마이징을 끄지 않으면 권한 게이트 밖에서 쓴다. 코드를 고치는 리뷰어는 리뷰어가 아니다
+- 읽기 전용 가드 없이 실행하지 마라. codex는 `--sandbox read-only`, claude는 `--safe-mode --permission-mode plan`, agy는 `--mode plan`이다. codex와 claude는 기본값이 파일 쓰기이고, claude의 훅은 커스터마이징을 끄지 않으면 권한 게이트 밖에서 쓴다. agy는 허용 규칙 하나로 쓰기가 열린다. 코드를 고치는 리뷰어는 리뷰어가 아니다
+- agy에 `--dangerously-skip-permissions`를 넘기지 마라. 모든 도구 권한 요청을 묻지 않고 승인한다
 - 출력 경로를 리뷰 대상 트리 안으로 잡지 마라. 그 쓰기는 읽기 전용 가드를 통과하는 것이 아니라 우회한다
 - `codex exec`의 stdout을 읽지 마라. 외부 에이전트가 호출한 모든 도구와 플랫폼 노이즈가 담겨 있고, 세션이 끝날 때까지 컨텍스트에 남는다. 버리고 출력 파일을 읽어라
 - 출력 파일을 대화에 통째로 붙여넣지 마라. 지적 사항만 추려내고 나머지는 버려라
@@ -72,4 +109,4 @@ claude -p --safe-mode --permission-mode plan --model "$MODEL" < "$PROMPT" > "$OU
 
 ## 비용
 
-파일 하나 리뷰는 약 1분, 저장소 규칙 대비 파일 두 개는 2분 미만, 명령 검증 의무를 건 파일 네 개는 6분이 걸렸다. 사용량은 실행 중인 에이전트가 아니라 외부 벤더의 한도에 계산된다. 선택지 설명에 둘 다 적어라.
+파일 하나 리뷰는 약 1분, 저장소 규칙 대비 파일 두 개는 2분 미만, 명령 검증 의무를 건 파일 네 개는 6분이 걸렸다. 사용량은 실행 중인 에이전트가 아니라 외부 벤더의 한도에 계산된다. 선택지 설명에 둘 다 적어라. 한도는 "별도 한도"라고만 적고, 남은 양을 조회하지 않는다. agy는 사용자가 물을 때 `agy usage`로 확인한다.
