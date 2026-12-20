@@ -1,4 +1,4 @@
-# claude-skills
+# skills
 
 Claude Code·Codex·Antigravity가 같은 파일로 함께 쓰는 개인용 에이전트 스킬 세트.
 
