@@ -36,12 +36,17 @@ CONTINUED = re.compile(r"\s*\(계속\)$")
 # [1] 같은 참고문헌 번호는 캡션이 아님
 CAPTION = re.compile(r"\[(?!\d+\])[^\]]+\]")
 # 뜻이 영어면 약어, 한국어면 수식 기호. 괄호 안의 한국어 설명은 허용
-DEFINITION = re.compile(r"(\S{2,}):\s+[A-Za-z][^가-힣(]*(\(.*\))?")
+DEFINITION = re.compile(r"(?!\[)(\S{2,}):\s+[A-Za-z](?:[^가-힣()]|\([^)]*\))*")
+REFERENCE = re.compile(r"\[\d+\]\s*\S.*")
+# 제목 줄 아래로 이어 적은 자리의 줄: 참고문헌, 약어나 기호의 뜻
+NOTE_LINE = re.compile(rf"{REFERENCE.pattern}|[^:가-힣]{{1,20}}:\s+\S.*")
 # 대문자가 둘 이상인 7자 이하 단어를 약어로 봄. 더 길면 보통 단어나 제품 이름
 WORD = re.compile(r"[A-Za-z][A-Za-z0-9]*")
 ACRONYM_MAX = 7
 ROMAN = re.compile(r"[IVX]+")
-TYPED_BULLET = re.compile(r"[❖•·▪■●○◦✓✔➢►▶\-–−*]\s")
+# 기호 문자는 붙여 써도 글자로 입력한 것
+# 줄표와 별표는 음수, 곱셈과 구분하려고 뒤의 공백까지 봄
+TYPED_BULLET = re.compile(r"[❖•·▪■●○◦✓✔➢►▶]|[\-–−*]\s")
 EMOJI = re.compile("[\U0001F300-\U0001FAFF\U0001F1E6-\U0001F1FF\u23E9-\u23F3"
                    "\u2705\u274C\u26A0\u2B50\u2728\u2764\uFE0F]")
 
@@ -64,16 +69,37 @@ EFFECTS = {"outerShdw": "그림자", "innerShdw": "그림자", "prstShdw": "그�
 def unwrap_equations(slide):
     """수식이 든 도형을 감싼 mc:AlternateContent를 풀어 python-pptx가 읽게 한다. 메모리에서만 바꾼다"""
     for outer in list(slide.shapes._spTree.iter(f"{MC}AlternateContent")):
-        for element in outer.findall(f"{MC}Choice/*"):
+        # PowerPoint처럼 첫 번째 Choice만 본다
+        choice = outer.find(f"{MC}Choice")
+        for element in list(choice) if choice is not None else []:
             outer.addprevious(element)
         outer.getparent().remove(outer)
 
 
-def walk(shapes):
+def walk(shapes, place=(1, 1, 0, 0)):
+    """(도형, 쪽 기준 (left, top, width, height)). 위치를 모르면 None
+    place: 그룹 좌표를 쪽 좌표로 바꾸는 (x 배율, y 배율, x 이동, y 이동)
+    """
+    sx, sy, dx, dy = place
     for shape in shapes:
-        yield shape
+        rect = (shape.left, shape.top, shape.width, shape.height)
+        yield shape, None if None in rect else (rect[0] * sx + dx, rect[1] * sy + dy, rect[2] * sx, rect[3] * sy)
         if shape.shape_type == MSO_SHAPE_TYPE.GROUP:
-            yield from walk(shape.shapes)
+            yield from walk(shape.shapes, child_place(shape, place))
+
+
+def child_place(group, place):
+    """그룹 안 도형의 좌표(chOff, chExt 기준)를 쪽 좌표로 바꾸는 값"""
+    sx, sy, dx, dy = place
+    xfrm = group._element.find(f"{P}grpSpPr/{A}xfrm")
+    parts = [xfrm.find(f"{A}{tag}") if xfrm is not None else None for tag in ("off", "ext", "chOff", "chExt")]
+    if None in parts:
+        return place
+    off, ext, ch_off, ch_ext = parts
+    kx = int(ext.get("cx")) / int(ch_ext.get("cx")) if int(ch_ext.get("cx")) else 1
+    ky = int(ext.get("cy")) / int(ch_ext.get("cy")) if int(ch_ext.get("cy")) else 1
+    return (sx * kx, sy * ky, dx + sx * (int(off.get("x")) - int(ch_off.get("x")) * kx),
+            dy + sy * (int(off.get("y")) - int(ch_off.get("y")) * ky))
 
 
 def clean(text):
@@ -100,7 +126,7 @@ def level_styles(shape, level, defaults, master_styles):
         if style is not None:
             yield style
         current = getattr(current, "_base_placeholder", None)
-    if shape.is_placeholder:
+    if shape.is_placeholder and master_styles is not None:
         name = "titleStyle" if shape.placeholder_format.type in TITLE_TYPES else "bodyStyle"
         style = master_styles.find(f"{P}{name}/{tag}")
         if style is not None:
@@ -160,29 +186,43 @@ def acronyms(text):
     return [w for w in dict.fromkeys(words) if is_acronym(w) and len(w) <= ACRONYM_MAX and not ROMAN.fullmatch(w)]
 
 
+def lines(shape):
+    """글상자의 줄. 문단 안 줄바꿈도 나눈다"""
+    found = (clean(line) for p in shape.text_frame.paragraphs for line in re.split(r"[\v\n]", p.text))
+    return [line for line in found if line]
+
+
+def is_small(shape, limit, defaults):
+    """글자가 모두 limit 이하인지. 0.1pt 오차 허용"""
+    sizes = [run_size(r, p, list(level_styles(shape, p.level, defaults, None)))
+             for p in shape.text_frame.paragraphs for r in p.runs if r.text.strip()]
+    return bool(sizes) and all(size <= limit + 0.1 for size in sizes)
+
+
 def definitions(shape):
     """글상자의 줄마다 정의한 약어. 정의가 아닌 줄은 None"""
-    lines = [clean(line) for p in shape.text_frame.paragraphs for line in re.split(r"[\v\n]", p.text)]
-    matches = [DEFINITION.fullmatch(line) for line in lines if line]
+    matches = [DEFINITION.fullmatch(line) for line in lines(shape)]
     return [m[1] if m and is_acronym(m[1]) else None for m in matches]
 
 
 # ---------- 쪽 읽기 ----------
 
 class Page:
-    def __init__(self, number, slide, width, height):
+    def __init__(self, number, slide, width, height, note_size, defaults):
         self.number = number
-        self.shapes = list(walk(slide.shapes))
-        self.title = self.body = None
+        placed = list(walk(slide.shapes))
+        self.shapes = [shape for shape, _ in placed]
+        self.boxes = {shape._element: box for shape, box in placed}
+        self.title = None
         self.notes, self.others = [], []
         self.bodies = []
-        for shape in self.shapes:
+        for shape, box in placed:
             kind = shape.placeholder_format.type if shape.is_placeholder else None
             if kind in FOOTER_TYPES:
                 continue
             if kind in TITLE_TYPES:
                 self.title = shape
-            elif shape.has_text_frame and self._is_note(shape, width, height):
+            elif shape.has_text_frame and self._is_note(shape, box, width, height, note_size, defaults):
                 self.notes.append(shape)
             elif shape.has_text_frame and self._is_body(shape):
                 self.bodies.append(shape)
@@ -192,19 +232,30 @@ class Page:
         self.topics = [t for s in self.bodies for p, t in paragraphs(s) if p.level == 0]
         self.captions = [t for s in self.others if s.has_text_frame
                          for _, t in paragraphs(s) if CAPTION.fullmatch(t)]
-        texts = [t for s in self.shapes for _, t in paragraphs(s)]
+        texts = [t for s in [self.title, *self.notes, *self.bodies, *self.others] if s is not None
+                 for _, t in paragraphs(s)]
         closing = bool(CLOSING.fullmatch(self.title_text)) or (
             len(texts) <= 3 and any(CLOSING.fullmatch(t) for t in texts))
         self.skipped = number == 1 or bool(CONTENTS.fullmatch(self.title_text)) or closing
         self.references = self.title_text.startswith("참고문헌")
 
     @staticmethod
-    def _is_note(shape, width, height):
-        """약어, 기호, 참고문헌 자리: 제목 줄 오른쪽 위이거나 약어 정의만 있는 글상자"""
-        if shape.top is not None and shape.top < height * 0.12 and shape.left + shape.width / 2 > width / 2:
+    def _is_note(shape, box, width, height, note_size, defaults):
+        """약어, 기호, 참고문헌 자리: 제목 줄 오른쪽 위, 또는 약어 크기 글자로 약어를 정의하거나
+        제목 줄 아래 오른쪽에 이어 적은 글상자
+        """
+        right = box is not None and box[0] + box[2] / 2 > width / 2
+        if right and box[1] < height * 0.12:
             return True
+        # 다른 자리는 구조도와 그림 라벨 자리이기도 해서 약어 크기 글자만 봄
+        if shape.is_placeholder or not is_small(shape, note_size, defaults):
+            return False
         names = definitions(shape)
-        return bool(names) and all(names)
+        if names and all(names):
+            return True
+        texts = lines(shape)
+        notes = bool(texts) and all(NOTE_LINE.fullmatch(t) and not CAPTION.fullmatch(t) for t in texts)
+        return right and box[1] < height * 0.3 and notes
 
     @staticmethod
     def _is_body(shape):
@@ -234,7 +285,8 @@ class Checker:
         self.defaults = prs.part._element.find(f"{P}defaultTextStyle")
         for slide in prs.slides:
             unwrap_equations(slide)
-        self.pages = [Page(i, s, prs.slide_width, prs.slide_height) for i, s in enumerate(prs.slides, 1)]
+        self.pages = [Page(i, s, prs.slide_width, prs.slide_height, self.expected["약어"], self.defaults)
+                      for i, s in enumerate(prs.slides, 1)]
         self.found = []
         self.sizes_reported = set()
 
@@ -248,15 +300,17 @@ class Checker:
         for page, slide in zip(self.pages, self.prs.slides):
             master = slide.slide_layout.slide_master
             self.check_fonts(page, slide)
-            if not page.skipped:
-                if page.title is None:
-                    self.report(page, "구조", "제목 개체 틀 없음: 제목은 검사하지 못함", violation=False)
-                self.check_text(page, master._element.find(f"{P}txStyles"))
-                self.check_captions(page)
-                if previous is not None:
-                    self.check_continued(page, previous)
-                self.check_design(page, master)
-                previous = page
+            if page.skipped:
+                # 표지, 목차, 감사 인사를 넘어 이어지는 쪽은 없음
+                previous = None
+                continue
+            if page.title is None:
+                self.report(page, "구조", "제목 개체 틀 없음: 제목은 검사하지 못함", violation=False)
+            self.check_text(page, master._element.find(f"{P}txStyles"))
+            self.check_captions(page)
+            self.check_continued(page, previous)
+            self.check_design(page, master)
+            previous = page
         self.check_abbreviations()
         return sorted(self.found, key=lambda f: f[0])
 
@@ -286,8 +340,9 @@ class Checker:
                 self.check_size(page, "캡션", p, styles)
         for shape in [page.title, *page.bodies]:
             fit = shape._element.find(f".//{A}normAutofit") if shape is not None else None
-            if fit is not None and fit.get("fontScale", "100000") != "100000":
-                self.report(page, "글자 크기", f"자동 축소 {int(fit.get('fontScale')) / 1000:g}%: 문구를 줄이거나 쪽을 나눌 것")
+            # fontScale은 85000과 85% 두 형식이 있어 python-pptx가 백분율로 바꾼 값을 씀
+            if fit is not None and fit.fontScale != 100:
+                self.report(page, "글자 크기", f"자동 축소 {fit.fontScale:g}%: 문구를 줄이거나 쪽을 나눌 것")
 
     def check_size(self, page, role, paragraph, styles):
         expected = self.expected[role]
@@ -327,12 +382,15 @@ class Checker:
     # 캡션
 
     def check_captions(self, page):
-        area = self.prs.slide_width * self.prs.slide_height
+        def share(shape):
+            """쪽에서 차지하는 넓이 비율. 위치를 모르면 0"""
+            box = page.boxes[shape._element]
+            return box[2] * box[3] / (self.prs.slide_width * self.prs.slide_height) if box is not None else 0
+
         figures = [s for s in page.others if not s.has_text_frame and (
             getattr(s, "has_table", False) or getattr(s, "has_chart", False)
             # 작은 아이콘과 쪽 전체를 덮는 배경은 뺌
-            or (s.shape_type in (MSO_SHAPE_TYPE.PICTURE, MSO_SHAPE_TYPE.PLACEHOLDER)
-                and 0.04 < s.width * s.height / area < 0.8))]
+            or (s.shape_type in (MSO_SHAPE_TYPE.PICTURE, MSO_SHAPE_TYPE.PLACEHOLDER) and 0.04 < share(s) < 0.8))]
         drawn = [s for s in page.others if s.shape_type in (MSO_SHAPE_TYPE.AUTO_SHAPE, MSO_SHAPE_TYPE.LINE)]
         if figures and not page.captions:
             self.report(page, "캡션", f"그림·표 {len(figures)}개에 캡션 없음")
@@ -346,8 +404,8 @@ class Checker:
     def check_continued(self, page, previous):
         if page.title_text.startswith("부록"):
             return
-        pairs = [("제목", previous.title_text, page.title_text)]
-        if previous.topics and page.topics:
+        pairs = [("제목", previous.title_text if previous is not None else "", page.title_text)]
+        if previous is not None and previous.topics and page.topics:
             pairs.append(("주제", previous.topics[-1], page.topics[0]))
         for name, before, now in pairs:
             base = CONTINUED.sub("", now)
@@ -371,7 +429,7 @@ class Checker:
         pages = [(p, " ".join(t for _, _, t in p.content())) for p in self.pages if not p.skipped]
         for name, page in defined.items():
             word = re.compile(rf"(?<![A-Za-z0-9]){re.escape(name)}(?:s?)(?![A-Za-z0-9])")
-            first = next((p for p, text in pages if word.search(text)), None)
+            first = next((p for p, text in pages if not p.references and word.search(text)), None)
             if first is not None and first is not page:
                 self.report(first, "약어", f"{name}: 처음 나온 쪽은 여기인데 {page.number}쪽에 적음")
         seen = {name.removesuffix("s") for name in defined}
@@ -379,7 +437,7 @@ class Checker:
             if page.references:
                 continue
             # 기호의 뜻을 적은 줄(K_A, K_B: ...)의 앞부분
-            for note in (t for s in page.notes for _, t in paragraphs(s) if ":" in t):
+            for note in (line for s in page.notes for line in lines(s) if ":" in line and not REFERENCE.match(line)):
                 seen.update(acronyms(note.partition(":")[0]))
             missing = [w for w in acronyms(text) if w not in seen]
             seen.update(missing)

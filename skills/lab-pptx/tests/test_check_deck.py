@@ -1,3 +1,4 @@
+import copy
 import subprocess
 import sys
 from pathlib import Path
@@ -7,13 +8,14 @@ from lxml import etree
 from PIL import Image
 from pptx import Presentation
 from pptx.dml.color import RGBColor
-from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE
+from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE, PP_PLACEHOLDER
 from pptx.util import Inches, Pt
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "check_deck.py"
 SPLIT = SCRIPT.with_name("split_fonts.py")
 A = "http://schemas.openxmlformats.org/drawingml/2006/main"
 P = "http://schemas.openxmlformats.org/presentationml/2006/main"
+MC = "http://schemas.openxmlformats.org/markup-compatibility/2006"
 COVER, BODY = 0, 1  # python-pptx 기본 서식의 레이아웃
 
 
@@ -82,7 +84,7 @@ def check(tmp_path):
         if split:  # 실제 절차처럼 검사 전에 한글과 영문을 나눈다
             subprocess.run([sys.executable, str(SPLIT), str(path)], check=True, capture_output=True)
         r = subprocess.run([sys.executable, str(SCRIPT), str(path), *args], capture_output=True, text=True)
-        assert r.returncode in (0, 1), r.stderr
+        assert r.returncode in (0, 1) and "Traceback" not in r.stderr, r.stderr
         return r.returncode, r.stdout
     return run
 
@@ -178,9 +180,10 @@ def test_checks_text_box_used_as_body(check):
     assert code == 1 and "1단계 18pt" in out
 
 
-def test_reports_typed_bullet_in_text_box(check):
+@pytest.mark.parametrize("text", ["❖ 키 분배의 한계", "❖키 분배의 한계"])
+def test_reports_typed_bullet_in_text_box(check, text):
     prs = new_deck()
-    add_text(add_body(prs), "❖ 키 분배의 한계", 20, top=3)
+    add_text(add_body(prs), text, 20, top=3)
     code, out = check(prs)
     assert code == 1 and "글자로 입력" in out
 
@@ -202,6 +205,46 @@ def test_reports_autofit_shrink(check):
     assert code == 1 and "자동 축소" in out
 
 
+@pytest.mark.parametrize("scale,shrunk", [("85%", True), ("100%", False), (None, False)])
+def test_reads_autofit_scale_written_as_percent(check, scale, shrunk):
+    prs = new_deck()
+    s = add_body(prs)
+    body = s.placeholders[1].text_frame._txBody.find(f"{{{A}}}bodyPr")
+    fit = etree.SubElement(body, f"{{{A}}}normAutofit")
+    if scale:
+        fit.set("fontScale", scale)
+    out = check(prs)[1]
+    assert ("자동 축소 85%" in out, "자동 축소" in out) == (shrunk, shrunk), out
+
+
+def test_uses_page_position_of_shapes_in_moved_group(check):
+    """그룹을 옮기면 그룹 위치(off)만 바뀌고 안쪽 도형의 좌표는 그룹 좌표계(chOff)에 남는다"""
+    prs = new_deck()
+    s = add_body(prs)
+    group = s.shapes.add_group_shape()
+    add_text(group, "Alice", 14, left=6, top=0.1, width=2)
+    group._element.find(f"{{{P}}}grpSpPr/{{{A}}}xfrm/{{{A}}}off").set("y", str(Inches(4.5)))
+    code, out = check(prs)
+    assert code == 0, out
+
+
+def test_handles_placeholder_without_position(check):
+    prs = new_deck()
+    s = add_body(prs)
+    s.shapes._spTree.append(etree.fromstring(
+        f'<p:pic xmlns:p="{P}" xmlns:a="{A}"><p:nvPicPr><p:cNvPr id="50" name="그림 개체 틀"/><p:cNvPicPr/>'
+        '<p:nvPr><p:ph type="pic" idx="99"/></p:nvPr></p:nvPicPr><p:blipFill/><p:spPr/></p:pic>'))
+    check(prs)
+
+
+def test_handles_master_without_text_styles(check):
+    prs = new_deck()
+    add_body(prs)
+    master = prs.slide_master._element
+    master.remove(master.find(f"{{{P}}}txStyles"))
+    check(prs)
+
+
 def test_checks_shapes_that_contain_equations(check):
     prs = new_deck()
     s = add_body(prs)
@@ -209,6 +252,22 @@ def test_checks_shapes_that_contain_equations(check):
     wrap_like_equation(s.placeholders[1])
     code, out = check(prs)
     assert code == 1 and "15pt" in out
+
+
+def test_reads_only_first_choice_of_alternate_content(check, tmp_path):
+    prs = new_deck()
+    s = add_body(prs)
+    picture = add_picture(s, tmp_path)
+    add_text(s, "[키 분배 시나리오]", 10, top=5.1)
+    wrap_like_equation(picture)
+    outer = picture._element.getparent().getparent()
+    second = etree.SubElement(outer, f"{{{MC}}}Choice", Requires="p14",
+                              nsmap={"p14": "http://schemas.microsoft.com/office/powerpoint/2010/main"})
+    second.append(copy.deepcopy(picture._element))
+    rounded = s.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, 0, Inches(6), Inches(1), Inches(1))
+    second.append(rounded._element)
+    out = check(prs)[1]
+    assert "[캡션]" not in out and "둥근 모서리" not in out, out
 
 
 # ---------- 글꼴 ----------
@@ -351,6 +410,131 @@ def test_reads_definitions_below_title_row(check):
     assert code == 0 and "[약어]" not in out, out
 
 
+@pytest.mark.parametrize("note,item", [
+    ("KDC: Key Distribution Center\nC: 암호문", "KDC로 C 전달"),
+    ('[1] W. Diffie, "New Directions in Cryptography," IEEE TIT, 1976', "공개키 개념 제안 [1]"),
+])
+def test_reads_notes_continued_below_title_row(check, note, item):
+    prs = new_deck()
+    s = add_body(prs, items=[(1, item)])
+    add_text(s, note, 9, left=6, top=1.2, width=3.8)
+    code, out = check(prs)
+    assert code == 0 and "[약어]" not in out, out
+
+
+def test_reads_definition_with_parentheses_in_middle(check):
+    prs = new_deck()
+    add_body(prs, items=[(1, "ECC 사용")])
+    add_body(prs, title="2. 적용", topic="적용 방식", items=[(1, "ECC 적용")],
+             abbr="ECC: Elliptic Curve (Public-Key) Cryptography")
+    out = check(prs)[1]
+    assert "ECC: 처음 나온 쪽은 여기인데 3쪽에 적음" in out, out
+
+
+@pytest.mark.parametrize("text", ["TTL: 64", "SYN: 1\nACK: 0"])
+def test_value_label_is_not_definition(check, text):
+    prs = new_deck()
+    add_text(add_body(prs), text, 12, left=1, top=4, width=2)
+    assert "[글자 크기]" not in check(prs)[1]
+
+
+@pytest.mark.parametrize("text,size", [("Alice: 난수 생성", 14), ("[TLS 1.3: 핸드셰이크]", 10), ("TLS: 전송 계층 보안", 20)])
+def test_text_below_title_row_that_is_not_note(check, text, size):
+    """제목 줄 아래 오른쪽은 전체 구조도 자리이기도 함. 약어 자리는 9pt라 글자 크기로 구분"""
+    prs = new_deck()
+    add_text(add_body(prs), text, size, left=6, top=1.2, width=3.8)
+    assert "약어 " not in check(prs)[1]
+
+
+def test_reads_note_size_set_on_paragraph(check):
+    prs = new_deck()
+    s = add_body(prs, items=[(1, "KDC로 C 전달")])
+    box = add_text(s, "KDC: Key Distribution Center\nC: 암호문", 9, left=6, top=1.2, width=3.8)
+    for p in box.text_frame.paragraphs:
+        p.runs[0].font.size, p.font.size = None, Pt(9)
+    code, out = check(prs)
+    assert code == 0 and "[약어]" not in out, out
+
+
+def test_note_size_follows_size_option(check):
+    prs = new_deck()
+    s = add_body(prs, items=[(1, "KDC로 C 전달")])
+    add_text(s, "KDC: Key Distribution Center\nC: 암호문", 10, left=6, top=1.2, width=3.8)
+    add_text(s, "[Step 1: 키 교환]", 12, left=6, top=1.8, width=3.8)
+    code, out = check(prs, "--size", "약어=10", "--size", "캡션=12")
+    assert code == 0 and "[약어]" not in out, out
+
+
+def test_caption_rounded_on_scaled_page_is_not_note(check):
+    prs = new_deck()
+    prs.slide_height = Inches(8)
+    add_text(add_body(prs), "[TLS 1.3: 핸드셰이크]", 10.6, left=6, top=1.2, width=3.8)
+    assert "약어 " not in check(prs)[1]
+
+
+def test_value_label_anywhere_is_not_note(check):
+    prs = new_deck()
+    add_text(add_body(prs), "CA: Root", 12, left=1, top=4, width=2)
+    assert "약어 " not in check(prs)[1]
+
+
+def test_reference_without_space_is_not_definition(check):
+    prs = new_deck()
+    for title, topic in (("1. 키 관리", "키 관리 권고 [1]"), ("2. 키 길이", "키 길이 권고 [1]")):
+        add_body(prs, title=title, topic=topic, abbr="[1]NIST: Special Publication 800-57, 2020")
+    assert "이미 적음" not in check(prs)[1]
+
+
+def test_reference_after_line_break_does_not_define_abbreviation(check):
+    prs = new_deck()
+    add_body(prs, items=[(1, "RSA 서명 [1]")],
+             abbr='C: 암호문\v[1] R. Rivest, "RSA: A Method for Obtaining Digital Signatures," CACM, 1978')
+    assert "뜻이 적히지 않음: RSA" in check(prs)[1]
+
+
+@pytest.mark.parametrize("size,args", [(10, ("--size", "약어=10")), (9, ())])
+def test_caption_with_colon_below_title_row_is_not_note(check, tmp_path, size, args):
+    prs = new_deck()
+    s = add_body(prs)
+    add_picture(s, tmp_path, top=3)
+    add_text(s, "[Step 1: 키 교환]", size, left=6, top=1.2, width=3.8)
+    out = check(prs, *args)[1]
+    assert "그림·표 1개에 캡션 없음" not in out and ("캡션 9pt" in out) == (size == 9), out
+
+
+def test_reads_note_size_from_presentation_default(check):
+    prs = new_deck()
+    prs.part._element.find(f"{{{P}}}defaultTextStyle/{{{A}}}lvl1pPr/{{{A}}}defRPr").set("sz", "900")
+    s = add_body(prs, items=[(1, "KDC로 C 전달")])
+    box = add_text(s, "KDC: Key Distribution Center\nC: 암호문", 9, left=6, top=1.2, width=3.8)
+    for p in box.text_frame.paragraphs:
+        p.runs[0].font.size = None
+    assert "[약어]" not in check(prs)[1]
+
+
+def test_reference_title_with_colon_does_not_define_abbreviation(check):
+    prs = new_deck()
+    add_body(prs, items=[(1, "RSA 서명 [1]")],
+             abbr='[1] R. Rivest, "RSA: A Method for Obtaining Digital Signatures," CACM, 1978')
+    assert "뜻이 적히지 않음: RSA" in check(prs)[1]
+
+
+def test_reads_symbols_after_line_break(check):
+    prs = new_deck()
+    add_body(prs, items=[(1, "KA와 KB 계산")], abbr="C: 암호문\vKA, KB: 공유 비밀")
+    assert "[약어]" not in check(prs)[1]
+
+
+def test_reference_page_is_not_first_use(check):
+    prs = new_deck()
+    add_body(prs)
+    s = add_body(prs, title="참고문헌", topic='[1] E. Barker, "Key Management," NIST SP 800-57, 2020', items=[])
+    s.placeholders[1].text_frame.paragraphs[0].runs[0].font.size = Pt(14)
+    add_body(prs, title="부록 A. 키 관리", topic="NIST 권고", items=[],
+             abbr="NIST: National Institute of Standards and Technology")
+    assert "처음 나온 쪽" not in check(prs)[1]
+
+
 def test_symbol_with_korean_meaning_is_not_an_abbreviation(check):
     prs = new_deck()
     add_body(prs, items=[(1, "DB로 복호화")], abbr="DB: Bob의 deciphering key")
@@ -474,6 +658,21 @@ def test_reports_continued_mark_on_new_title(check):
     add_body(prs, title="2. 한계(계속)", topic="신뢰 문제")
     code, out = check(prs)
     assert code == 1 and "3쪽 [계속]" in out
+
+
+def test_reports_continued_mark_on_first_body_page(check):
+    prs = new_deck()
+    add_body(prs, title="1. 키 분배(계속)")
+    code, out = check(prs)
+    assert code == 1 and "2쪽 [계속]" in out
+
+
+def test_skipped_page_ends_continuation(check):
+    prs = new_deck()
+    add_body(prs, title="결론", topic="요약")
+    add_text(prs.slides.add_slide(prs.slide_layouts[6]), "경청해 주셔서 감사합니다.", 40, top=3)
+    add_body(prs, title="결론", topic="추가 자료")
+    assert "[계속]" not in check(prs)[1]
 
 
 def test_appendix_pages_may_share_title(check):
@@ -605,7 +804,31 @@ def test_skips_contents_and_closing_pages(check):
     assert code == 0, out
 
 
+def test_skips_closing_page_with_footers(check):
+    prs = new_deck()
+    add_body(prs)
+    layout = prs.slide_layouts[6]
+    s = prs.slides.add_slide(layout)
+    footers = {PP_PLACEHOLDER.FOOTER: "키 분배", PP_PLACEHOLDER.SLIDE_NUMBER: "3"}
+    for ph in layout.placeholders:
+        if ph.placeholder_format.type in footers:
+            s.shapes._spTree.append(copy.deepcopy(ph._element))
+    for ph in s.placeholders:
+        ph.text_frame.text = footers[ph.placeholder_format.type]
+    add_text(s, "경청해 주셔서 감사합니다.", 40, top=3)
+    add_text(s, "Q&A", 28, top=4.5)
+    code, out = check(prs)
+    assert code == 0, out
+
+
 # ---------- 입력 오류 ----------
+
+def test_rejects_reversed_translation_range(tmp_path):
+    path = tmp_path / "deck.pptx"
+    new_deck().save(path)
+    r = subprocess.run([sys.executable, str(SCRIPT), str(path), "--translation", "3-2"], capture_output=True, text=True)
+    assert r.returncode == 2 and "Traceback" not in r.stderr
+
 
 def test_unreadable_file_exits_2(tmp_path):
     path = tmp_path / "broken.pptx"

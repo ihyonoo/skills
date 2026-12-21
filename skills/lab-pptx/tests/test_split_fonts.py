@@ -117,6 +117,14 @@ def test_pages_option_limits_change(deck):
     assert len(runs(path, 1)) == 1 and len(runs(path, 2)) == 2
 
 
+@pytest.mark.parametrize("pages", ["2-1", "1-", "0"])
+def test_rejects_bad_page_range_without_writing(deck, pages):
+    path = deck("RSA 암호", "AES 암호")
+    before = path.read_bytes()
+    r = run(path, "--pages", pages)
+    assert r.returncode == 2 and path.read_bytes() == before
+
+
 def test_second_run_changes_nothing(deck):
     path = deck("RSA 암호")
     fix(path)

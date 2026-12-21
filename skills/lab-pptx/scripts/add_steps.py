@@ -57,7 +57,13 @@ def timing(steps):
 def shape_names(slide):
     """맨 바깥 도형의 (이름, id). 수식이 든 도형은 mc:AlternateContent 안에 있어 python-pptx가 찾지 못한다"""
     for child in slide.shapes._spTree:
-        for element in child.findall(f"{MC}Choice/*") if child.tag == f"{MC}AlternateContent" else [child]:
+        if child.tag == f"{MC}AlternateContent":
+            # PowerPoint처럼 첫 번째 Choice만 본다
+            choice = child.find(f"{MC}Choice")
+            elements = list(choice) if choice is not None else []
+        else:
+            elements = [child]
+        for element in elements:
             properties = element.find(f"*/{P}cNvPr")
             if properties is not None:
                 yield properties.get("name"), properties.get("id")

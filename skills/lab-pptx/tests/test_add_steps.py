@@ -73,6 +73,25 @@ def test_finds_shape_that_contains_equation(deck):
     assert targets == [shape_id]
 
 
+def test_reads_only_first_choice(deck):
+    """mc:AlternateContent에 Choice가 둘 이상이면 PowerPoint처럼 첫 번째만 본다"""
+    mc = "{http://schemas.openxmlformats.org/markup-compatibility/2006}"
+    prs = Presentation(deck)
+    element = prs.slides[1].shapes[1]._element
+    outer = etree.Element(f"{mc}AlternateContent")
+    element.addprevious(outer)
+    for requires in ("a14", "p14"):
+        choice = etree.SubElement(outer, f"{mc}Choice", Requires=requires)
+        choice.append(etree.fromstring(etree.tostring(element)))
+    first_id = element.find(f"*/{P}cNvPr").get("id")
+    choice.find(f"*/*/{P}cNvPr").set("id", "99")
+    element.getparent().remove(element)
+    prs.save(deck)
+    r = run(deck, 2, "설명1")
+    assert r.returncode == 0, r.stderr
+    assert [n.get("spid") for n in Presentation(deck).slides[1]._element.iter(f"{P}spTgt")] == [first_id]
+
+
 def test_time_node_ids_are_unique(deck):
     run(deck, 2, "화살표1,설명1", "화살표2")
     ids = [n.get("id") for n in Presentation(deck).slides[1]._element.iter(f"{P}cTn")]

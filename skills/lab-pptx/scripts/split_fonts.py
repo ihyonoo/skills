@@ -75,10 +75,14 @@ def fix(run):
 
 
 def parse_pages(text):
+    """"3,5-7" 형식의 쪽 번호"""
     pages = set()
     for part in text.split(","):
-        first, _, last = part.partition("-")
-        pages.update(range(int(first), int(last or first) + 1))
+        found = re.fullmatch(r"\s*(\d+)\s*(?:-\s*(\d+)\s*)?", part)
+        first, last = (int(found[1]), int(found[2] or found[1])) if found else (0, 0)
+        if not 1 <= first <= last:
+            raise argparse.ArgumentTypeError(f"쪽 번호 형식이 잘못됨: {part} (예: 3,5-7)")
+        pages.update(range(first, last + 1))
     return pages
 
 
