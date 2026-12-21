@@ -12,6 +12,7 @@ import hashlib
 import os
 import posixpath
 import sys
+import shutil
 import tempfile
 import zipfile
 
@@ -295,6 +296,9 @@ class Output:
             with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as z:
                 for n in names:
                     z.writestr(n, self.parts[n])
+            # mkstemp는 권한 600으로 만들므로 원래 파일의 권한을 옮김
+            if os.path.exists(path):
+                shutil.copymode(path, tmp)
             os.replace(tmp, path)
         finally:
             if os.path.exists(tmp):
