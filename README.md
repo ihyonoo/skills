@@ -68,6 +68,7 @@ Claude Code·Codex·Antigravity가 같은 파일로 함께 쓰는 개인용 에�
 
 | 스킬 | 역할 |
 |---|---|
+| `lab-pptx` | 발표 자료(pptx)를 학술 발표 형식으로 새로 작성. 쪽 구성·글머리기호·약어·캡션·문체·그림 규칙을 담고, `pptx-edit`도 이 규칙을 따른다. 규칙 검사 `scripts/check_deck.py`, 한글·영문 글꼴 나누기 `scripts/split_fonts.py`, 단계별 나타내기 `scripts/add_steps.py` 포함 |
 | `pptx-edit` | 열어 둔 발표 파일(pptx)을 복사본에서 고친 뒤 바뀐 슬라이드만 원래 파일에 병합. 병합 스크립트 `scripts/merge_slides.py` 포함 |
 | `docx-edit` | 닫힌 Word 문서(docx)를 백업한 뒤 고쳐 원래 파일에 저장. 백업 후 원래 파일이 바뀌었으면 덮어쓰지 않음 |
 | `docx` | Word 문서 생성·읽기·변경 추적·댓글. Anthropic `docx` 스킬의 포크로 영어 원문 유지. A4·맑은 고딕 기본, 댓글 작성자는 git 사용자 이름 |
@@ -105,6 +106,8 @@ design ─┬─ (S) 문서 없이 ───────────┐
 `implement`가 문서와 코드를 잇는다. 확정된 문서를 실제로 열어 읽는 것으로 시작하고, 요구사항 ID 하나가 작업 단위다.
 
 `deep-interview`와 `spec-review`는 design·prd·trd가, `code-review`는 branch-flow가, `delegation`은 조사가 필요한 모든 스킬이 부른다.
+
+발표 자료는 `lab-pptx`(새로 만들기)와 `pptx-edit`(고치기)이 맡는다. `pptx-edit`은 글과 그림의 규칙을 `lab-pptx`에서 가져오고, 두 스킬 모두 파일 처리는 설치된 pptx 범용 스킬에 맡긴다.
 
 `skill-writer`는 이 흐름 밖에 있다. 스킬을 만들거나 고치는 작업에서 `design`을 대신하고, `deep-interview`(요구가 얇을 때), `delegation`(리뷰·발동 테스트 위임), `branch-flow`(브랜치·커밋·PR)를 부른다. 본문 리뷰는 `spec-review`의 규율만 따르고 프롬프트는 스킬 본문용으로 바꿔 쓴다 — 기존 두 축은 설계 문서를 전제하기 때문이다.
 
