@@ -101,6 +101,16 @@ def test_writes_in_place_by_default(decks):
     assert titles(cur) == ["s1", "mine", "s3", "user"]
 
 
+def test_keeps_file_permission_when_writing_in_place(decks):
+    base, work, cur, _ = decks
+    edit(base, work, set_title(2, "mine"))
+    edit(base, cur, set_title(4, "user"))
+    cur.chmod(0o644)
+    r = run(base, work, cur)
+    assert r.returncode == 0, r.stderr
+    assert oct(cur.stat().st_mode & 0o777) == oct(0o644)
+
+
 def test_matches_slides_by_id_after_part_renumbering(decks):
     base, work, cur, out = decks
     edit(base, work, set_title(3, "mine"))
