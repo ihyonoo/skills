@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<title>번역</title>
+<style>
+@font-face { font-family: Batang; font-weight: 400; src: local("KoPubWorldBatangMedium"), local("KoPubWorldBatang Medium"); }
+@font-face { font-family: Batang; font-weight: 700; src: local("KoPubWorldBatangBold"), local("KoPubWorldBatang Bold"); }
+@font-face { font-family: Dotum; font-weight: 700; src: local("KoPubWorldDotumBold"), local("KoPubWorldDotum Bold"); }
+
+/* 원본에서 잰 값으로 바꾼다 */
+:root {
+  --width: 595pt; --height: 842pt;          /* 쪽 크기 */
+  --top: 72pt; --left: 72pt;                /* 본문 시작 위치 */
+  --body-width: 451pt; --body-height: 698pt;
+  --columns: 1; --gap: 17pt; --indent: 9pt;
+  --size: 9pt;                              /* 본문 크기의 상한. 넘치면 스크립트가 줄인다 */
+}
+@page { margin: 0; size: 595pt 842pt; }     /* 쪽 크기와 같게 */
+
+body { margin: 0; }
+.page { position: relative; width: var(--width); height: var(--height); overflow: hidden; break-after: page; }
+.head { position: absolute; top: 30pt; left: var(--left); width: var(--body-width);
+        display: flex; justify-content: space-between; font: 8pt Batang; }
+.body { position: absolute; top: var(--top); left: var(--left); width: var(--body-width); height: var(--body-height);
+        columns: var(--columns); column-gap: var(--gap); column-fill: auto;
+        font: var(--size)/1.5 Batang; text-align: justify; overflow-wrap: break-word; }
+p { margin: 0; text-indent: var(--indent); }
+p.cont { text-indent: 0; }                  /* 앞 쪽에서 이어진 문단 */
+p.cut { text-align-last: justify; }         /* 다음 쪽으로 이어지는 문단 */
+.en { hyphens: auto; }                      /* <span class="en" lang="en">영어 병기</span> */
+h1, h2, h3 { font-family: Batang; text-align: center; break-after: avoid; }
+h2 { font-size: 1.05em; margin: 1.2em 0 .5em; }
+.sans { font-family: Dotum; }                /* 원본 제목이 산세리프일 때 */
+i, .math { font-family: "STIX Two Text", Batang; }
+figure { margin: 8pt 0; text-align: center; break-inside: avoid; }
+figure img { width: 100%; }
+figcaption { font-size: .85em; }
+</style>
+
+<!-- 쪽 -->
+
+<script>
+// 모든 쪽이 들어가는 가장 큰 글자 크기를 찾고, 쪽마다 줄 간격을 늘려 아래까지 채운다
+const LOOSE = 1.65, TIGHT = 1.35, SMALLEST = 7, STEP = 0.1
+const bodies = [...document.querySelectorAll(".body")]
+const overflows = b => b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1
+
+function fit() {
+  let size = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--size"))
+  const tooLong = () => bodies.filter(b => { b.style.lineHeight = TIGHT; return overflows(b) })
+  let failed = tooLong()
+  while (failed.length && size - STEP >= SMALLEST) {
+    size -= STEP
+    document.documentElement.style.setProperty("--size", size + "pt")
+    failed = tooLong()
+  }
+  if (failed.length) {
+    // 내용이 잘린 PDF가 나가지 않도록 결과 자체를 바꾼다
+    document.body.textContent = "넘침: " + failed.map(b => bodies.indexOf(b) + 1 + "쪽").join(", ")
+    return
+  }
+  for (const b of bodies) {
+    let low = TIGHT, high = LOOSE
+    for (let i = 0; i < 12; i++) {
+      const middle = (low + high) / 2
+      b.style.lineHeight = middle
+      if (overflows(b)) high = middle; else low = middle
+    }
+    b.style.lineHeight = low
+  }
+}
+document.fonts.ready.then(fit)
+</script>
+</html>
