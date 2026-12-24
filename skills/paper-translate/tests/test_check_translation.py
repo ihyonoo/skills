@@ -269,9 +269,10 @@ def test_rotated_page_with_cropbox_matches_same_looking_page(tmp_path, x):
 def test_pairs_removes_images_of_previous_run(tmp_path):
     long, short = make_pdf(tmp_path / "a.pdf", EN), make_pdf(tmp_path / "b.pdf", EN[:1])
     run(long, long, "--pairs", tmp_path / "pairs")
-    (tmp_path / "pairs" / "2024.png").touch()
+    for name in ("2024.png", "pair-notes.png"):
+        (tmp_path / "pairs" / name).touch()
     run(short, short, "--pairs", tmp_path / "pairs")
-    assert sorted(f.name for f in (tmp_path / "pairs").iterdir()) == ["2024.png", "pair-01.png"]
+    assert sorted(f.name for f in (tmp_path / "pairs").iterdir()) == ["2024.png", "pair-01.png", "pair-notes.png"]
 
 
 @pytest.mark.parametrize("kind", ["empty", "locked", "broken"])

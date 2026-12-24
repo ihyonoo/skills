@@ -164,7 +164,8 @@ def write_pairs(src, dst, folder):
     folder.mkdir(parents=True, exist_ok=True)
     # 앞선 실행의 이미지가 섞이지 않게 한다
     for old in folder.glob("pair-*.png"):
-        old.unlink()
+        if re.fullmatch(r"pair-\d{2,}", old.stem):
+            old.unlink()
     for n in range(max(len(src), len(dst))):
         rects = [doc[n].rect if n < len(doc) else pymupdf.Rect() for doc in (src, dst)]
         sheet = pymupdf.open()
