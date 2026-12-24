@@ -1,0 +1,40 @@
+% 한국어 번역본의 LaTeX 설정. 원본의 판면을 맞춘 뒤 \begin{document} 앞에서 \input 한다
+% XeTeX 엔진(tectonic, xelatex)이 필요하다
+\usepackage{kotex}
+\usepackage{graphicx}
+\usepackage{etoolbox}
+
+% 한글 크기: 영문의 0.92배. 쪽이 넘치면 줄이고, 줄 사이가 너무 벌어지면 키운다
+\providecommand{\hangulscale}{0.92}
+% 원본 글자가 가늘면 Light, 진하면 Medium
+\providecommand{\hangulbody}{KoPubWorldBatang Light}
+\setmainhangulfont{\hangulbody}[Scale=\hangulscale,
+  BoldFont={KoPubWorldBatang Bold},
+  ItalicFont={\hangulbody}, ItalicFeatures={FakeSlant=0.17},
+  BoldItalicFont={KoPubWorldBatang Bold}, BoldItalicFeatures={FakeSlant=0.17}]
+\setsanshangulfont{KoPubWorldDotum Medium}[Scale=\hangulscale, BoldFont={KoPubWorldDotum Bold}]
+
+% 괄호, 따옴표, 구두점은 영문 글꼴로
+\latinmarks
+% 마침표 뒤 간격을 넓히지 않는다
+\frenchspacing
+% 긴 영어 병기 때문에 줄이 넘치지 않게 한다
+\emergencystretch=2em
+% 줄 끝 하이픈이 쪽 나눔에 영향을 주지 않게 한다
+\brokenpenalty=0
+
+% 영문이나 수식 바로 뒤의 조사가 다음 줄로 떨어지지 않게 한다
+\makeatletter
+\def\XeKo@latincjk@nb{\nobreak\XeKo@latincjk}
+\let\XeKo@postmath\XeKo@latincjk@nb
+\edef\pt@toks{\the\XeTeXinterchartoks\XeTeXcharclassBoundary\XeTeXcharclassHG}
+\@for\pt@i:=1,2,3,4\do{%
+  \patchcmd\pt@toks{\XeKo@latincjk}{\XeKo@latincjk@nb}{}{\typeout{조사 줄바꿈 방지 설정 실패}}}
+\XeTeXinterchartoks\XeTeXcharclassBoundary\XeTeXcharclassHG\expandafter{\pt@toks}
+\makeatother
+
+% 원본의 쪽 경계. 문단 안이면 그 줄 끝에서, 문단 사이면 그 자리에서 쪽을 넘긴다
+\newcommand{\srcpage}{\pagebreak}
+% 줄 간격이 쪽을 채우도록 늘고 줄게 한다
+\AddToHook{para/begin}{\baselineskip=1\baselineskip plus .10\baselineskip minus .03\baselineskip\relax}
+\AtBeginDocument{\flushbottom}

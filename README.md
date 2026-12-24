@@ -79,6 +79,12 @@ Claude Code·Codex·Antigravity가 같은 파일로 함께 쓰는 개인용 에�
 |---|---|
 | `html-write` | 학습 자료·정리본·보고서를 개조식 HTML 파일로 작성. 고정 템플릿(접이식 목차, 라이트/다크 토글, Mermaid·KaTeX·구문 강조)에 본문만 끼우고, 조립 스크립트가 서술형 종결과 섹션 구조를 검사 |
 
+### 논문
+
+| 스킬 | 역할 |
+|---|---|
+| `paper-translate` | 논문 PDF를 원본과 쪽 단위로 맞는 한국어 PDF로 번역. 용어집을 논문마다 이어서 쓴다. 조판 틀 `scripts/korean.tex`(LaTeX)·`scripts/pages.html`(HTML), 원본과 비교하는 `scripts/check_translation.py` 포함 |
+
 ### 프로젝트 설정
 
 | 스킬 | 역할 |
@@ -108,6 +114,8 @@ design ─┬─ (S) 문서 없이 ───────────┐
 `deep-interview`와 `spec-review`는 design·prd·trd가, `code-review`는 branch-flow가, `delegation`은 조사가 필요한 모든 스킬이 부른다.
 
 발표 자료는 `lab-pptx`(새로 만들기)와 `pptx-edit`(고치기)이 맡는다. `pptx-edit`은 글과 그림의 규칙을 `lab-pptx`에서 가져오고, 두 스킬 모두 파일 처리는 설치된 pptx 범용 스킬에 맡긴다.
+
+논문 번역은 `paper-translate`가 맡고, 원문 대조는 `delegation`으로 위임한다.
 
 `skill-writer`는 이 흐름 밖에 있다. 스킬을 만들거나 고치는 작업에서 `design`을 대신하고, `deep-interview`(요구가 얇을 때), `delegation`(리뷰·발동 테스트 위임), `branch-flow`(브랜치·커밋·PR)를 부른다. 본문 리뷰는 `spec-review`의 규율만 따르고 프롬프트는 스킬 본문용으로 바꿔 쓴다 — 기존 두 축은 설계 문서를 전제하기 때문이다.
 
