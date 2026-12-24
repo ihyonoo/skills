@@ -27,7 +27,8 @@ ANCHOR = re.compile(r"\[\d+\]|\(\d+\)|\d{2,}")
 ENGLISH = re.compile(r"(?:[A-Za-z][A-Za-z'’-]*[,;:.]?\s+){%d,}[A-Za-z]+" % (ENGLISH_RUN - 1))
 GLOSS = re.compile(r"[가-힣]\(([A-Za-z][A-Za-z -]{2,})\)")
 REFERENCES = re.compile(r"^\s*(?:[\dIVX]+\.?\s*)?(?:참고\s*문헌|References)\s*$", re.I)
-APPENDIX = re.compile(r"^\s*(?:부록|Appendix)", re.I)
+APPENDIX = re.compile(r"^\s*(?:[\dA-Z]{1,4}\.?\s+)?(?:부록|Appendix)", re.I)
+FIT_FAILURE = re.compile(r"^\s*넘침: \d+쪽")  # pages.html이 쪽에 맞추지 못했을 때 남기는 글
 
 
 def anchors(page):
@@ -53,9 +54,11 @@ def body_texts(doc):
 def check_format(src, dst):
     if len(src) != len(dst):
         yield "위반", "-", "쪽 수", f"원본 {len(src)}쪽, 번역 {len(dst)}쪽"
-    # 스캔본은 쪽마다 크기가 달라 원본의 최소~최대 범위로 비교한다
-    widths, heights = [p.rect.width for p in src], [p.rect.height for p in src]
     for n, page in enumerate(dst, 1):
+        # 스캔본은 쪽마다 크기가 달라, 가로세로 방향이 같은 쪽들의 최소~최대 범위로 비교한다
+        wide = is_wide(src[min(n, len(src)) - 1])
+        sizes = [p.rect for p in src if is_wide(p) == wide]
+        widths, heights = [r.width for r in sizes], [r.height for r in sizes]
         width, height = page.rect.width, page.rect.height
         if not (min(widths) - SIZE_TOLERANCE <= width <= max(widths) + SIZE_TOLERANCE
                 and min(heights) - SIZE_TOLERANCE <= height <= max(heights) + SIZE_TOLERANCE):
@@ -69,6 +72,14 @@ def check_format(src, dst):
         # 글꼴에 없는 글자는 글리프 번호가 0이다
         if count := sum(char[1] == 0 for span in page.get_texttrace() for char in span["chars"]):
             yield "위반", n, "깨진 글자", f"글꼴에 없는 글자 {count}개"
+        if FIT_FAILURE.match(text := page.get_text()):
+            yield "위반", n, "조판 실패", text.strip()[:40]
+        if n <= len(src) and printed_area(page).is_empty and not printed_area(src[n - 1]).is_empty:
+            yield "위반", n, "빈 쪽", "원본에는 내용이 있다"
+
+
+def is_wide(page):
+    return page.rect.width > page.rect.height
 
 
 def text_lines(page):
@@ -81,8 +92,9 @@ def text_lines(page):
 def printed_area(page):
     """글자 인식 결과가 아니라 실제로 그려진 영역. 스캔본에도 쓸 수 있다"""
     pix = page.get_pixmap(dpi=INK_DPI, colorspace=pymupdf.csGRAY)
-    rows = [y for y in range(pix.height) if min(pix.samples[y * pix.stride:(y + 1) * pix.stride]) < INK_LEVEL]
-    columns = [x for x in range(pix.width) if min(pix.samples[x::pix.stride]) < INK_LEVEL]
+    samples, stride = pix.samples, pix.stride
+    rows = [y for y in range(pix.height) if min(samples[y * stride:(y + 1) * stride]) < INK_LEVEL]
+    columns = [x for x in range(pix.width) if min(samples[x::stride]) < INK_LEVEL]
     if not rows:
         return pymupdf.Rect()
     return pymupdf.Rect(columns[0], rows[0], columns[-1] + 1, rows[-1] + 1) * (72 / INK_DPI)
@@ -147,6 +159,10 @@ def check_text(dst):
 
 def write_pairs(src, dst, folder):
     folder.mkdir(parents=True, exist_ok=True)
+    # 앞선 실행의 이미지가 섞이지 않게 한다
+    for old in folder.glob("*.png"):
+        if old.stem.isdecimal():
+            old.unlink()
     for n in range(max(len(src), len(dst))):
         rects = [doc[n].rect if n < len(doc) else pymupdf.Rect() for doc in (src, dst)]
         sheet = pymupdf.open()
@@ -159,18 +175,36 @@ def write_pairs(src, dst, folder):
         page.get_pixmap(dpi=PAIR_DPI).save(folder / f"{n + 1:02}.png")
 
 
+def open_pdf(path):
+    """검사할 수 있게 연다. 열 수 없으면 까닭을 적은 ValueError"""
+    if not path.is_file():
+        raise ValueError(f"파일이 없다: {path}")
+    try:
+        doc = pymupdf.open(path)
+    except pymupdf.FileDataError as error:
+        raise ValueError(f"PDF로 읽을 수 없다: {path}") from error
+    if doc.needs_pass:
+        raise ValueError(f"암호가 걸려 있다: {path}")
+    if not doc.is_pdf or not len(doc):
+        raise ValueError(f"PDF로 읽을 수 없다: {path}")
+    # 회전된 쪽은 보이는 모양 그대로 두고 좌표만 바로잡는다. 파일은 바뀌지 않는다
+    for page in doc:
+        page.remove_rotation()
+    return doc
+
+
 def main():
     parser = argparse.ArgumentParser(description="원본 논문 PDF와 번역 PDF를 비교한다")
     parser.add_argument("source", type=Path)
     parser.add_argument("translation", type=Path)
     parser.add_argument("--pairs", type=Path, help="나란히 비교 이미지를 만들 폴더")
     args = parser.parse_args()
-    for path in (args.source, args.translation):
-        if not path.is_file():
-            print(f"파일이 없다: {path}", file=sys.stderr)
-            return 2
+    try:
+        src, dst = open_pdf(args.source), open_pdf(args.translation)
+    except ValueError as error:
+        print(error, file=sys.stderr)
+        return 2
 
-    src, dst = pymupdf.open(args.source), pymupdf.open(args.translation)
     found = [*check_format(src, dst), *check_overflow(src, dst), *check_anchors(src, dst), *check_text(dst)]
     for kind, page, rule, message in found:
         print(f"[{kind}] {page if page == '-' else f'{page}쪽'} {rule}: {message}")

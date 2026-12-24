@@ -73,6 +73,23 @@ def test_scan_with_varying_page_sizes_accepts_one_size_within_range(check):
     assert "쪽 크기" in check(EN, KO, src_opts=scan, dst_opts={"size": (500, 800)}).stdout
 
 
+def test_size_mixed_from_different_source_pages_is_violation(check):
+    scan = {"size": [(595, 842), (842, 595)]}
+    assert "쪽 크기" in check(EN, KO, src_opts=scan, dst_opts={"size": (842, 842)}).stdout
+
+
+def test_blank_translated_page_is_violation(check):
+    r = check(EN, [KO[0], []])
+    assert r.returncode == 1
+    assert "2쪽 빈 쪽" in r.stdout
+
+
+def test_typesetting_failure_message_is_violation(check):
+    r = check([["A one-page paper."]], [["넘침: 1쪽"]])
+    assert r.returncode == 1
+    assert "조판 실패" in r.stdout
+
+
 def test_font_not_embedded_is_violation(check):
     r = check(EN, KO, dst_opts={"embed": False})
     assert r.returncode == 1
@@ -166,6 +183,12 @@ def test_appendix_after_references_is_still_checked(check):
     assert "번역 안 된 영어" in r.stdout
 
 
+@pytest.mark.parametrize("heading", ["A. 부록", "Appendix A", "VII 부록"])
+def test_numbered_appendix_after_references_is_still_checked(check, heading):
+    left = "This appendix sentence was left in English by the translator"
+    assert "번역 안 된 영어" in check(EN, [KO[0], KO[1] + ["참고문헌", heading, left]]).stdout
+
+
 def test_math_symbols_are_not_reported_as_english(check):
     r = check(EN, [KO[0], KO[1] + ["K K K K K K K K K K", "i j Xi Xj i j Xi Xj i j Xi"]])
     assert r.returncode == 0, r.stderr
@@ -194,6 +217,39 @@ def test_pairs_writes_one_image_per_page(tmp_path):
     assert [p.name for p in images] == ["01.png", "02.png"]
     pix = pymupdf.Pixmap(str(images[0]))
     assert pix.width > pix.height
+
+
+def test_pairs_shows_rotated_pages(tmp_path):
+    # 글이 쪽 아래쪽에만 있어 회전을 놓치면 통째로 잘린다
+    doc = pymupdf.open(make_pdf(tmp_path / "a.pdf", [[""] * 34 + ["Text near the bottom."]]))
+    doc[0].set_rotation(90)
+    doc.save(tmp_path / "r.pdf")
+    r = run(tmp_path / "r.pdf", tmp_path / "r.pdf", "--pairs", tmp_path / "pairs")
+    assert "글 영역 넘침" not in r.stdout
+    pix = pymupdf.Pixmap(str(tmp_path / "pairs" / "01.png"))
+    dark = [i // pix.n % pix.width for i, v in enumerate(pix.samples) if v < 128]
+    # 왼쪽 절반(원본)과 오른쪽 절반(번역)에 모두 글이 보인다
+    assert min(dark, default=pix.width) < pix.width / 2 < max(dark, default=0)
+
+
+def test_pairs_removes_images_of_previous_run(tmp_path):
+    long, short = make_pdf(tmp_path / "a.pdf", EN), make_pdf(tmp_path / "b.pdf", EN[:1])
+    run(long, long, "--pairs", tmp_path / "pairs")
+    (tmp_path / "pairs" / "메모.png").touch()
+    run(short, short, "--pairs", tmp_path / "pairs")
+    assert sorted(f.name for f in (tmp_path / "pairs").iterdir()) == ["01.png", "메모.png"]
+
+
+@pytest.mark.parametrize("kind", ["empty", "locked", "broken"])
+def test_unreadable_pdf_exits_with_message(tmp_path, kind):
+    good, bad = make_pdf(tmp_path / "a.pdf", EN), tmp_path / "bad.pdf"
+    if kind == "locked":
+        pymupdf.open(good).save(bad, encryption=pymupdf.PDF_ENCRYPT_AES_256, user_pw="x", owner_pw="y")
+    else:
+        bad.write_bytes(b"" if kind == "empty" else b"not a pdf")
+    r = run(bad, good)
+    assert r.returncode == 2
+    assert "bad.pdf" in r.stderr and "Traceback" not in r.stderr
 
 
 def test_missing_file_exits_with_message(tmp_path):

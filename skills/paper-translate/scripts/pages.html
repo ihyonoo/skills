@@ -19,7 +19,6 @@
 
 body { margin: 0; }
 .page { position: relative; width: var(--width); height: var(--height); overflow: hidden; break-after: page; }
-.page:last-child { break-after: auto; }
 .head { position: absolute; top: 30pt; left: var(--left); width: var(--body-width);
         display: flex; justify-content: space-between; font: 8pt Batang; }
 .body { position: absolute; top: var(--top); left: var(--left); width: var(--body-width); height: var(--body-height);
@@ -31,6 +30,7 @@ p.cut { text-align-last: justify; }         /* 다음 쪽으로 이어지는 문
 .en { hyphens: auto; }                      /* <span class="en" lang="en">영어 병기</span> */
 h1, h2, h3 { font-family: Batang; text-align: center; break-after: avoid; }
 h2 { font-size: 1.05em; margin: 1.2em 0 .5em; }
+.sans { font-family: Dotum; }                /* 원본 제목이 산세리프일 때 */
 i, .math { font-family: "STIX Two Text", Batang; }
 figure { margin: 8pt 0; text-align: center; break-inside: avoid; }
 figure img { width: 100%; }
