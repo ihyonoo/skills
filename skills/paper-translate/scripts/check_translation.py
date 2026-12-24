@@ -27,7 +27,7 @@ ANCHOR = re.compile(r"\[\d+\]|\(\d+\)|\d{2,}")
 ENGLISH = re.compile(r"(?:[A-Za-z][A-Za-z'’-]*[,;:.]?\s+){%d,}[A-Za-z]+" % (ENGLISH_RUN - 1))
 GLOSS = re.compile(r"[가-힣]\(([A-Za-z][A-Za-z -]{2,})\)")
 REFERENCES = re.compile(r"^\s*(?:[\dIVX]+\.?\s*)?(?:참고\s*문헌|References)\s*$", re.I)
-APPENDIX = re.compile(r"^\s*(?:[\dA-Z]{1,4}\.?\s+)?(?:부록|Appendix)", re.I)
+APPENDIX = re.compile(r"^\s*(?:(?:\d{1,2}|[IVX]{1,4}|[A-Z])\.?\s+)?(?:부록|[Aa]ppendix|APPENDIX)")
 FIT_FAILURE = re.compile(r"^\s*넘침: \d+쪽")  # pages.html이 쪽에 맞추지 못했을 때 남기는 글
 
 
@@ -54,11 +54,13 @@ def body_texts(doc):
 def check_format(src, dst):
     if len(src) != len(dst):
         yield "위반", "-", "쪽 수", f"원본 {len(src)}쪽, 번역 {len(dst)}쪽"
+    # 스캔본은 쪽마다 크기가 달라, 가로세로 방향이 같은 쪽들의 최소~최대 범위로 비교한다
+    sizes = defaultdict(list)
+    for page in src:
+        sizes[is_wide(page)].append((page.rect.width, page.rect.height))
+    ranges = {wide: tuple(zip(*pages)) for wide, pages in sizes.items()}
     for n, page in enumerate(dst, 1):
-        # 스캔본은 쪽마다 크기가 달라, 가로세로 방향이 같은 쪽들의 최소~최대 범위로 비교한다
-        wide = is_wide(src[min(n, len(src)) - 1])
-        sizes = [p.rect for p in src if is_wide(p) == wide]
-        widths, heights = [r.width for r in sizes], [r.height for r in sizes]
+        widths, heights = ranges[is_wide(src[min(n, len(src)) - 1])]
         width, height = page.rect.width, page.rect.height
         if not (min(widths) - SIZE_TOLERANCE <= width <= max(widths) + SIZE_TOLERANCE
                 and min(heights) - SIZE_TOLERANCE <= height <= max(heights) + SIZE_TOLERANCE):
@@ -74,7 +76,7 @@ def check_format(src, dst):
             yield "위반", n, "깨진 글자", f"글꼴에 없는 글자 {count}개"
         if FIT_FAILURE.match(text := page.get_text()):
             yield "위반", n, "조판 실패", text.strip()[:40]
-        if n <= len(src) and printed_area(page).is_empty and not printed_area(src[n - 1]).is_empty:
+        if n <= len(src) and page.get_pixmap(dpi=INK_DPI).is_unicolor and not printed_area(src[n - 1]).is_empty:
             yield "위반", n, "빈 쪽", "원본에는 내용이 있다"
 
 
@@ -83,10 +85,11 @@ def is_wide(page):
 
 
 def text_lines(page):
+    """줄의 위치와 글. 위치는 회전과 잘라 보기를 반영해 화면에 보이는 대로다"""
     for block in page.get_text("dict")["blocks"]:
         for line in block.get("lines", []):
             if text := "".join(span["text"] for span in line["spans"]).strip():
-                yield pymupdf.Rect(line["bbox"]), text
+                yield pymupdf.Rect(line["bbox"]) * page.rotation_matrix, text
 
 
 def printed_area(page):
@@ -160,9 +163,8 @@ def check_text(dst):
 def write_pairs(src, dst, folder):
     folder.mkdir(parents=True, exist_ok=True)
     # 앞선 실행의 이미지가 섞이지 않게 한다
-    for old in folder.glob("*.png"):
-        if old.stem.isdecimal():
-            old.unlink()
+    for old in folder.glob("pair-*.png"):
+        old.unlink()
     for n in range(max(len(src), len(dst))):
         rects = [doc[n].rect if n < len(doc) else pymupdf.Rect() for doc in (src, dst)]
         sheet = pymupdf.open()
@@ -170,9 +172,9 @@ def write_pairs(src, dst, folder):
         left = 0
         for doc, rect in zip((src, dst), rects):
             if n < len(doc):
-                page.show_pdf_page(rect + (left, 0, left, 0), doc, n)
+                page.insert_image(rect + (left, 0, left, 0), pixmap=doc[n].get_pixmap(dpi=PAIR_DPI))
             left += rect.width
-        page.get_pixmap(dpi=PAIR_DPI).save(folder / f"{n + 1:02}.png")
+        page.get_pixmap(dpi=PAIR_DPI).save(folder / f"pair-{n + 1:02}.png")
 
 
 def open_pdf(path):
@@ -187,9 +189,6 @@ def open_pdf(path):
         raise ValueError(f"암호가 걸려 있다: {path}")
     if not doc.is_pdf or not len(doc):
         raise ValueError(f"PDF로 읽을 수 없다: {path}")
-    # 회전된 쪽은 보이는 모양 그대로 두고 좌표만 바로잡는다. 파일은 바뀌지 않는다
-    for page in doc:
-        page.remove_rotation()
     return doc
 
 

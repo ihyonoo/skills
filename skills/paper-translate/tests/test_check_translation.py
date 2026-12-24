@@ -84,6 +84,14 @@ def test_blank_translated_page_is_violation(check):
     assert "2쪽 빈 쪽" in r.stdout
 
 
+def test_page_with_only_light_text_is_not_blank(tmp_path):
+    src = make_pdf(tmp_path / "a.pdf", EN[:1])
+    doc = pymupdf.open()
+    doc.new_page(width=A4[0], height=A4[1]).insert_text((72, 90), "Figure", fontsize=14, color=(0.7, 0.7, 0.7))
+    doc.save(tmp_path / "b.pdf")
+    assert "빈 쪽" not in run(src, tmp_path / "b.pdf").stdout
+
+
 def test_typesetting_failure_message_is_violation(check):
     r = check([["A one-page paper."]], [["넘침: 1쪽"]])
     assert r.returncode == 1
@@ -189,6 +197,11 @@ def test_numbered_appendix_after_references_is_still_checked(check, heading):
     assert "번역 안 된 영어" in check(EN, [KO[0], KO[1] + ["참고문헌", heading, left]]).stdout
 
 
+def test_reference_title_starting_with_appendix_words_stays_excluded(check):
+    title = "An Appendix to the Theory of Economic Growth and Development"
+    assert "번역 안 된 영어" not in check(EN, [KO[0], KO[1] + ["참고문헌", title]]).stdout
+
+
 def test_math_symbols_are_not_reported_as_english(check):
     r = check(EN, [KO[0], KO[1] + ["K K K K K K K K K K", "i j Xi Xj i j Xi Xj i j Xi"]])
     assert r.returncode == 0, r.stderr
@@ -214,7 +227,7 @@ def test_pairs_writes_one_image_per_page(tmp_path):
     a, b = make_pdf(tmp_path / "a.pdf", EN), make_pdf(tmp_path / "b.pdf", KO)
     run(a, b, "--pairs", tmp_path / "pairs")
     images = sorted((tmp_path / "pairs").glob("*.png"))
-    assert [p.name for p in images] == ["01.png", "02.png"]
+    assert [p.name for p in images] == ["pair-01.png", "pair-02.png"]
     pix = pymupdf.Pixmap(str(images[0]))
     assert pix.width > pix.height
 
@@ -226,18 +239,39 @@ def test_pairs_shows_rotated_pages(tmp_path):
     doc.save(tmp_path / "r.pdf")
     r = run(tmp_path / "r.pdf", tmp_path / "r.pdf", "--pairs", tmp_path / "pairs")
     assert "글 영역 넘침" not in r.stdout
-    pix = pymupdf.Pixmap(str(tmp_path / "pairs" / "01.png"))
+    pix = pymupdf.Pixmap(str(tmp_path / "pairs" / "pair-01.png"))
     dark = [i // pix.n % pix.width for i, v in enumerate(pix.samples) if v < 128]
     # 왼쪽 절반(원본)과 오른쪽 절반(번역)에 모두 글이 보인다
+    assert min(dark, default=pix.width) < pix.width / 2 < max(dark, default=0)
+
+
+@pytest.mark.parametrize("x", [100, 500])
+def test_rotated_page_with_cropbox_matches_same_looking_page(tmp_path, x):
+    doc = pymupdf.open()
+    page = doc.new_page(width=600, height=800)
+    page.insert_text((x, 700), "Hello", fontsize=14)
+    page.set_cropbox(pymupdf.Rect(50, 50, 550, 750))
+    page.set_rotation(90)
+    doc.save(tmp_path / "a.pdf")
+    # 보이는 모양이 같고 회전 정보가 없는 쪽
+    flat = pymupdf.open()
+    page = flat.new_page(width=700, height=500)
+    page.insert_font(fontname="ko", fontbuffer=pymupdf.Font("korea").buffer)
+    page.insert_text((750 - 700, x - 50), "Hello", fontname="ko", fontsize=14, rotate=270)
+    flat.save(tmp_path / "b.pdf")
+    r = run(tmp_path / "a.pdf", tmp_path / "b.pdf", "--pairs", tmp_path / "pairs")
+    assert r.returncode == 0, r.stdout + r.stderr
+    pix = pymupdf.Pixmap(str(tmp_path / "pairs" / "pair-01.png"))
+    dark = [i // pix.n % pix.width for i, v in enumerate(pix.samples) if v < 128]
     assert min(dark, default=pix.width) < pix.width / 2 < max(dark, default=0)
 
 
 def test_pairs_removes_images_of_previous_run(tmp_path):
     long, short = make_pdf(tmp_path / "a.pdf", EN), make_pdf(tmp_path / "b.pdf", EN[:1])
     run(long, long, "--pairs", tmp_path / "pairs")
-    (tmp_path / "pairs" / "메모.png").touch()
+    (tmp_path / "pairs" / "2024.png").touch()
     run(short, short, "--pairs", tmp_path / "pairs")
-    assert sorted(f.name for f in (tmp_path / "pairs").iterdir()) == ["01.png", "메모.png"]
+    assert sorted(f.name for f in (tmp_path / "pairs").iterdir()) == ["2024.png", "pair-01.png"]
 
 
 @pytest.mark.parametrize("kind", ["empty", "locked", "broken"])
